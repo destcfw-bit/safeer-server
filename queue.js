@@ -21,6 +21,15 @@ export const redis = new IORedis(redisUrl, {
   retryStrategy(times){ return Math.min(5000, Math.max(500, Number(times||1)*500)); }
 });
 
+// BullMQ blocking commands must not inherit the short HTTP/producer command timeout.
+const workerRedis = new IORedis(redisUrl, {
+  maxRetriesPerRequest:null,
+  connectTimeout:Number(process.env.REDIS_CONNECT_TIMEOUT_MS || 8000),
+  retryStrategy(times){ return Math.min(5000, Math.max(500, Number(times||1)*500)); }
+});
+workerRedis.on("error", err => console.error("Worker Redis error:",err.message));
+redis.on("error", err => console.error("Queue Redis error:",err.message));
+
 const LIVE_QUEUE_NAME="abshir-whatsapp";
 const REPAIR_QUEUE_NAME="abshir-whatsapp-repair";
 const MODE_KEY="abshir:whatsapp:accounting_mode";
@@ -284,12 +293,12 @@ async function recoverUnqueuedLiveEvents(){
     if(await getAccountingMode()!=="live" || await whatsappQueue.isPaused())return;
     const result=await db.query(`
       SELECT id_message,raw_payload FROM whatsapp_events
-      WHERE status='received' AND processing_started_at IS NULL AND processed_at IS NULL
+      WHERE status IN ('received','queued') AND processing_started_at IS NULL AND processed_at IS NULL
         AND COALESCE(attempts,0)=0
         AND COALESCE(processing_mode,'') IN ('','live','dropconnect_north','waha_live')
         AND webhook_received_at BETWEEN NOW()-INTERVAL '24 hours' AND NOW()-INTERVAL '30 seconds'
         AND raw_payload ? 'idMessage'
-        AND NOT (raw_payload ? '_abshirOutageRecovery' OR raw_payload ? '_abshirHistoryRecovery' OR raw_payload ? '_abshirOutageDependency' OR raw_payload ? '_abshirIdentityRepair')
+        AND NOT (raw_payload ? '_abshirReplayNonce' OR raw_payload ? '_abshirOutageRecovery' OR raw_payload ? '_abshirHistoryRecovery' OR raw_payload ? '_abshirOutageDependency' OR raw_payload ? '_abshirIdentityRepair')
       ORDER BY webhook_received_at,id LIMIT 100
     `);
     let recovered=0;
@@ -836,7 +845,7 @@ export function startWorker() {
     await markProcessed(idMessage,"live");
     return {ok:true,idMessage,mode:"live",result};
   }, {
-    connection: redis,
+    connection: workerRedis,
     concurrency: Math.max(1,Math.min(5,Number(process.env.WORKER_CONCURRENCY)||5))
   });
 
@@ -891,7 +900,7 @@ export function startWorker() {
       throw err;
     }
   },{
-    connection:redis,
+    connection:workerRedis,
     concurrency:Number(process.env.REPAIR_WORKER_CONCURRENCY||1)
   });
 
@@ -909,6 +918,35 @@ export function startWorker() {
     }
   });
   repairWorker.on("error",err=>console.error("Repair worker error:",err));
+
+  // Track actual live work, not just a successful Redis ping. A stuck job
+  // must not be retried concurrently: restart the process and let BullMQ
+  // recover expired locks using its existing stalled-job mechanism.
+  let lastProgress=Date.now(), blockedSince=0, checking=false;
+  for(const event of ["active","completed","failed","stalled"]){
+    liveWorker.on(event,()=>{lastProgress=Date.now()});
+  }
+  const watchdog=setInterval(async()=>{
+    if(checking)return;
+    checking=true;
+    try{
+      if(await getAccountingMode()!=="live" || await whatsappQueue.isPaused()){
+        blockedSince=0;return;
+      }
+      const counts=await whatsappQueue.getJobCounts("waiting","prioritized","active");
+      const pending=Number(counts.waiting||0)+Number(counts.prioritized||0)+Number(counts.active||0);
+      if(!pending){blockedSince=0;return}
+      if(!blockedSince)blockedSince=Date.now();
+      const maxIdle=Math.max(300000,Number(process.env.LIVE_QUEUE_WATCHDOG_MS)||300000);
+      if(Date.now()-Math.max(blockedSince,lastProgress)>maxIdle){
+        console.error("Live queue watchdog: pending jobs without progress; restarting for stalled-lock recovery",counts);
+        process.exit(1);
+      }
+    }catch(err){console.error("Live queue watchdog probe failed:",err?.message||err)}
+    finally{checking=false}
+  },30000);
+  watchdog.unref?.();
+  liveWorker.once("closed",()=>clearInterval(watchdog));
 
   void recoverUnqueuedLiveEvents();
   const intakeTimer=setInterval(()=>void recoverUnqueuedLiveEvents(),60000);
