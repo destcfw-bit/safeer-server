@@ -1,3 +1,4 @@
+import {initMonthlyFinance,registerMonthlyFinance,startFinanceScheduler} from "./monthly-finance.js";
 import {registerPushRoutes} from "./push-notifications.js";
 import {registerBalanceImportRoutes} from "./balance-transfer.js";
 import {initAdminWithdrawalsSchema,registerAdminWithdrawalsRoutes} from "./admin-withdrawals.js";
@@ -101,6 +102,7 @@ function requireRoles(...roles) {
 
 registerBalanceImportRoutes(app,requireRoles);
 registerAdminWithdrawalsRoutes(app,{db,requireRoles});
+registerMonthlyFinance(app,{db,requireRoles});
 registerFloorDeductionReport(app,{db,requireRoles});
 registerPushRoutes(app,{db,requireRoles});
 
@@ -1188,6 +1190,7 @@ async function initializeBackground(){
       startupStage="POSTGRES_INIT";
       await initDb();
       await initAdminWithdrawalsSchema(db);
+      await initMonthlyFinance(db);
       if(await isCleanSlateResetRequired()){
         startupStage="CLEAN_SLATE_QUEUE_LOCK";
         await withTimeout(redis.ping(),10000,"clean_slate_redis");
@@ -1213,6 +1216,7 @@ async function initializeBackground(){
 
       // Important: login, Excel import, balances and normal PostgreSQL accounting are now usable.
       systemReady=true;
+      startFinanceScheduler(db,app.log);
       startupStage="CORE_READY";
       app.log.info("ABSHIR PostgreSQL core is ready; login/accounting enabled");
     }catch(err){

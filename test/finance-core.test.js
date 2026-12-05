@@ -1,0 +1,9 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {Script} from 'node:vm';
+import {fils,money,sum,difference,monthKey,adjacentMonth,ammanMonth,validateJournal} from '../finance-core.js';
+test('exact fils arithmetic: sums, refunds, thousandth differences and large balances',()=>{
+ assert.equal(sum('0.100','0.200'),'0.300');assert.equal(difference('1250.375','1250.374'),'0.001');assert.equal(sum('-0.750','0.750'),'0.000');assert.equal(money(fils('-1234567890.001')),'-1234567890.001');assert.equal(sum('1000000000.001','0.002'),'1000000000.003');assert.equal(sum(null,'0.000'),null);assert.equal(difference('0.000',null),null);
+ for(const x of ['1e3','NaN','1.0001','Infinity',''])assert.throws(()=>fils(x));
+});
+test('Jordan month boundary, leap year and December rollover',()=>{assert.equal(ammanMonth(new Date('2026-11-30T20:59:59.999Z')),'2026-11');assert.equal(ammanMonth(new Date('2026-11-30T21:00:00Z')),'2026-12');assert.equal(adjacentMonth('2026-12',1),'2027-01');assert.equal(adjacentMonth('2026-01',-1),'2025-12');assert.throws(()=>monthKey('2026-13'));});
+test('balanced journal validation and invalid financial input',()=>{const b={date:'2026-12-01',debit:'expense',credit:'bank',amount:'1.001',category:'server',note:'اشتراك',requestId:'f760c46e-2b49-4000-a710-48ce3503ba19'};assert.equal(validateJournal(b).amount,'1.001');for(const bad of [{amount:'0'},{amount:'-1'},{date:'2026-02-29'},{debit:'bank'},{category:'missing'},{note:''},{sourceKey:'not a key'}])assert.throws(()=>validateJournal({...b,...bad}));});
+test('finance dashboard scripts compile independently',()=>{const html=readFileSync(new URL('../Finance.html',import.meta.url),'utf8');for(const match of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g))assert.doesNotThrow(()=>new Script(match[1]));assert.doesNotThrow(()=>new Script(readFileSync(new URL('../finance-ui.js',import.meta.url),'utf8')));});

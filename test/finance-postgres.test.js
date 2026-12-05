@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {pathToFileURL} from 'node:url';
+import pg from 'pg';
+import {randomUUID} from 'node:crypto';
+const testUrl=process.env.FINANCE_TEST_DATABASE_URL;
+test('monthly finance PostgreSQL integration (explicit isolated test database only)',{skip:!testUrl},async()=>{
+ const parsed=new URL(testUrl);
+ assert.match(parsed.pathname,/_finance_test$/,'Use a dedicated *_finance_test database');
+ assert.ok(['127.0.0.1','localhost','[::1]'].includes(parsed.hostname),'Only local isolated test PostgreSQL is permitted');
+ const schema='finance_test_'+randomUUID().replaceAll('-','');
+ const admin=new pg.Client({connectionString:testUrl});await admin.connect();await admin.query('CREATE SCHEMA '+schema);
+ parsed.searchParams.set('options','-csearch_path='+schema+',public');
+ process.env.DATABASE_URL=parsed.toString();process.env.PGSSL='disable';
+ const dir=new URL('../',import.meta.url),imp=p=>import(new URL(p,dir));
+ const {db,initDb}=await imp('db.js');const {initAdminWithdrawalsSchema}=await imp('admin-withdrawals.js');
+ const {initMonthlyFinance,buildMonthlyReport,closeFinanceMonth,registerMonthlyFinance}=await imp('monthly-finance.js');
+ const {ensureWithdrawalTables}=await imp('withdrawal-service.js');let count=0;const ok=()=>count++;
+ const repo=new URL('../',import.meta.url).pathname.split('/').filter(Boolean).at(-1);
+try{
+ await initDb();await initAdminWithdrawalsSchema(db);await ensureWithdrawalTables();await initMonthlyFinance(db);await initMonthlyFinance(db);ok();
+ const caps=(await db.query("INSERT INTO captains(name,phone,created_at,status) VALUES ('test producer','0790000001','2026-10-01','active'),('test consumer','0790000002','2026-10-01','frozen'),('test zero','0790000003','2026-10-01','active') RETURNING id")).rows.map(x=>x.id);
+ const uid=(await db.query("INSERT INTO users(username,password_hash,role) VALUES('finance-test-admin','test-only','admin') RETURNING id")).rows[0].id;
+ async function entry(cap,amount,type,at,metadata={},reversedId=null,reference='finance-test'){
+ const r=await db.query('INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata,reversed_entry_id,reference_type) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[caps[cap],amount,type,amount.startsWith('-')?'debit':'credit',at,metadata,reversedId,reference]);return r.rows[0].id;}
+ await entry(0,'10.000','RECHARGE','2026-10-20T12:00:00Z');
+ const prod=await entry(0,'2.000','PRODUCTION','2026-11-02T12:00:00Z',{type:'ORDER',quantity:2});
+ const cons=await entry(1,'-2.000','CONSUMPTION','2026-11-02T12:00:00Z',{type:'ORDER',quantity:2});
+ await entry(1,'-0.750','WEEKLY_DEDUCTION','2026-11-10T12:00:00Z',{type:'WEEKLY_FLOOR',weekEnd:'2026-11-12'});
+ await entry(1,'-0.300','ORDER_COMMISSION','2026-11-14T12:00:00Z');
+ await entry(0,'-1.000','WITHDRAWAL','2026-11-20T12:00:00Z');
+ await entry(1,'0.500','REVERSAL','2026-11-21T12:00:00Z',{},cons);
+ await db.query('UPDATE ledger_entries SET reversed_at=$2 WHERE id=$1',[cons,'2026-11-21T12:00:00Z']);
+ await entry(1,'0.100','RECHARGE','2026-11-30T20:59:59.999Z');
+ await entry(1,'0.200','RECHARGE','2026-11-30T21:00:00Z');
+ await db.query("INSERT INTO recharge_codes(code,amount,status,created_at,used_at) VALUES('OLD-USED',5,'used','2026-10-05','2026-11-20'),('NEW-USED',10,'used','2026-11-01','2026-11-30T20:59:59.999Z'),('NEW-ACTIVE',3,'active','2026-11-02',NULL),('OLD-ACTIVE',4,'active','2026-10-02',NULL)");
+ await db.query("INSERT INTO recharge_requests(captain_id,amount,status,created_at,reviewed_at) VALUES($1,5,'approved','2026-10-31','2026-11-05'),($1,2,'pending','2026-11-03',NULL)",[caps[0]]);
+ await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status,created_at,reviewed_at) VALUES($1,1,'transferred','2026-11-12','2026-11-20'),($1,2,'pending','2026-11-13',NULL)",[caps[0]]);
+ await db.query("INSERT INTO admin_withdrawals(expense_date,category,title,reason,amount,request_id,created_by_user_id) VALUES('2026-11-01','operations','test','test',0.500,$1,$2)",[randomUUID(),uid]);
+ const {default:Fastify}=await import('fastify');const app=Fastify();
+ const requireRoles=(...roles)=>async(req,reply)=>{const role=req.headers['x-test-role']||'admin';req.user={sub:uid,role,captainId:role==='delegated'?1:null,delegated:role==='delegated'||req.headers['x-test-delegated']==='true'};if(!roles.includes(role))return reply.code(403).send({error:'forbidden'});};
+ registerMonthlyFinance(app,{db,requireRoles});await app.ready();
+ const post=(path,data)=>app.inject({method:'POST',url:'/api/admin/finance/'+path,payload:data});
+ for(const role of ['captain','accountant','delegated'])for(const url of ['config','report?month=2026-11','export?month=2026-11','audit','annual?year=2026','archive']){assert.equal((await app.inject({url:'/api/admin/finance/'+url,headers:{'x-test-role':role}})).statusCode,403);ok();}
+ for(const role of ['captain','accountant','delegated'])for(const path of ['journal','opening','cash-count','close']){assert.equal((await app.inject({method:'POST',url:'/api/admin/finance/'+path,headers:{'x-test-role':role},payload:{}})).statusCode,403);ok();}
+ assert.equal((await app.inject({url:'/api/admin/finance/config',headers:{'x-test-delegated':'true'}})).statusCode,403);ok();
+ const journal={date:'2026-11-15',debit:'expense',credit:'accrued_expense',amount:'1.001',category:'server',note:'test accrual',requestId:randomUUID()};
+ assert.equal((await post('journal',journal)).statusCode,200);assert.equal((await post('journal',journal)).json().alreadyExists,true);ok();
+ assert.equal((await post('journal',{...journal,amount:'2.000'})).statusCode,409);ok();
+ assert.equal((await post('journal',{...journal,debit:'accrued_expense',credit:'bank',date:'2026-11-16',requestId:randomUUID(),note:'pay accrued once'})).statusCode,200);ok();
+ let report=await buildMonthlyReport(db,'2026-11');const value=(s,k)=>report.sections[s].find(x=>x.key===k).value;
+ assert.equal(value('activity','production'),'2.000');assert.equal(value('activity','consumption'),'1.500');assert.equal(value('activity','net_commission'),'-0.200');assert.equal(value('summary','revenue'),'2.550');assert.equal(value('summary','expenses'),'3.501');assert.equal(value('summary','profit'),'-0.951');ok();
+ assert.equal(value('floors','floor_net'),'0.750');assert.equal(value('balances','positive'),'11.000');assert.equal(value('balances','negative'),'2.450');assert.equal(value('balances','net'),'8.550');assert.equal(value('balances','opening'),'10.000');assert.equal(value('balances','zero_count'),'1');assert.equal(value('reconciliation','difference'),'0.000');ok();
+ assert.equal(value('codes','issued_value'),'13.000');assert.equal(value('codes','used_value'),'15.000');assert.equal(value('codes','old_used_value'),'5.000');assert.equal(value('transfers','confirmed'),'5.000');assert.equal(value('payouts','producer_paid'),'1.000');assert.equal(value('payouts','paid'),'1.000');ok();
+ assert.equal(value('summary','cash_profit'),null);assert.equal(value('liabilities','prepaid'),null);assert.equal(value('codes','cancelled_value'),null);ok();
+ // Explicit zero is distinct from missing data. A 0.001 cash difference must alert, never auto-correct.
+ for(const account of ['cash','bank','wallet']){assert.equal((await post('opening',{account,date:'2026-11-01',amount:account==='bank'?'10.000':'0.000',note:'verified test opening'})).statusCode,200);ok();}
+ assert.equal((await post('opening',{account:'cash',date:'2026-11-01',amount:'0.000',note:'duplicate'})).statusCode,409);ok();
+ assert.equal((await post('cash-count',{date:'2026-11-30',amount:'8.998',note:'actual test cash count'})).statusCode,200);
+ const cashReport=await buildMonthlyReport(db,'2026-11');assert.equal(cashReport.sections.reconciliation.find(x=>x.key==='cash_difference').value,'0.001');assert.equal(cashReport.reconciliationAlert,true);ok();
+ // Original and reversal are recognized in their own periods. December does not rewrite November.
+ await entry(0,'-2.000','REVERSAL','2026-12-02T00:00:00Z',{},prod);await db.query('UPDATE ledger_entries SET reversed_at=$2 WHERE id=$1',[prod,'2026-12-02T00:00:00Z']);
+ assert.equal((await buildMonthlyReport(db,'2026-11')).sections.activity.find(x=>x.key==='production').value,'2.000');assert.equal((await buildMonthlyReport(db,'2026-12')).sections.activity.find(x=>x.key==='production').value,'-2.000');ok();
+ // Deleted codes survive accountant report resets.
+ await db.query("DELETE FROM recharge_codes WHERE code='OLD-USED'");assert.equal((await buildMonthlyReport(db,'2026-11')).sections.codes.find(x=>x.key==='used_value').value,'15.000');ok();
+ await db.query("DELETE FROM recharge_codes WHERE code='NEW-ACTIVE'");
+ assert.equal((await buildMonthlyReport(db,'2026-12')).sections.codes.find(x=>x.key==='valid_codes').value,'4.000');ok();
+ await db.query('TRUNCATE recharge_codes');
+ assert.equal((await buildMonthlyReport(db,'2026-11')).sections.codes.find(x=>x.key==='used_value').value,'15.000');assert.equal((await buildMonthlyReport(db,'2026-12')).sections.codes.find(x=>x.key==='valid_codes').value,'0.000');ok();
+ assert.equal((await app.inject({url:'/api/admin/finance/export?month=2026-11'})).statusCode,200);assert.equal((await app.inject({url:'/admin/finance'})).statusCode,200);ok();
+ const before=(await db.query('SELECT SUM(amount)::text total,COUNT(*)::text count FROM ledger_entries')).rows[0];
+ const closed=await Promise.all([closeFinanceMonth(db,'2026-11',uid),closeFinanceMonth(db,'2026-11',uid)]);assert.equal(closed.filter(x=>!x.alreadyClosed).length,1);assert.equal((await db.query('SELECT COUNT(*)::int n FROM finance_months')).rows[0].n,1);ok();
+ assert.deepEqual((await db.query('SELECT SUM(amount)::text total,COUNT(*)::text count FROM ledger_entries')).rows[0],before);ok();
+ assert.equal((await post('journal',{...journal,requestId:randomUUID()})).statusCode,409);ok();
+ await assert.rejects(db.query("UPDATE finance_months SET snapshot='{}'"),/Immutable/);await assert.rejects(db.query('DELETE FROM finance_journal'),/Immutable/);ok();
+ await assert.rejects(closeFinanceMonth(db,'2026-12',uid,new Date('2026-12-05T12:00:00Z')),/للشهر المنتهي/);ok();
+ const frozen=(await app.inject({url:'/api/admin/finance/report?month=2026-11'})).json().report;
+ await entry(0,'0.001','MANUAL_CREDIT','2026-11-25T00:00:00Z');const after=(await app.inject({url:'/api/admin/finance/report?month=2026-11'})).json().report;
+ assert.deepEqual(after.sections,frozen.sections);assert.notEqual(after.lateSourceChanges,'0');ok();
+ const dec=await buildMonthlyReport(db,'2026-12');assert.equal(dec.sections.balances.find(x=>x.key==='opening').value,'8.551');ok();
+ assert.equal((await app.inject({url:'/api/admin/finance/annual?year=2026'})).statusCode,200);ok();
+ const annual=await app.inject({url:'/api/admin/finance/export?year=2026'});assert.equal(annual.statusCode,200);assert.equal(annual.rawPayload.subarray(0,2).toString(),'PK');ok();
+ await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
+}finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
+
+});
