@@ -78,6 +78,11 @@ try{
  await entry(0,'0.001','MANUAL_CREDIT','2026-11-25T00:00:00Z');const after=(await app.inject({url:'/api/admin/finance/report?month=2026-11'})).json().report;
  assert.deepEqual(after.sections,frozen.sections);assert.notEqual(after.lateSourceChanges,'0');ok();
  const dec=await buildMonthlyReport(db,'2026-12');assert.equal(dec.sections.balances.find(x=>x.key==='opening').value,'8.551');ok();
+ const reserved=await entry(0,'-3.000','WITHDRAWAL','2026-12-03T12:00:00Z');
+ const request=(await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status,created_at,reviewed_at,ledger_entry_id) VALUES($1,3,'approved','2026-12-03','2026-12-03',$2) RETURNING id",[caps[0],reserved])).rows[0].id;
+ assert.equal((await buildMonthlyReport(db,'2026-12')).sections.payouts.find(x=>x.key==='producer_paid').value,'0.000');
+ await db.query("UPDATE captain_withdrawal_requests SET status='transferred',reviewed_at='2026-12-04' WHERE id=$1",[request]);
+ assert.equal((await buildMonthlyReport(db,'2026-12')).sections.payouts.find(x=>x.key==='producer_paid').value,'3.000');ok();
  assert.equal((await app.inject({url:'/api/admin/finance/annual?year=2026'})).statusCode,200);ok();
  const annual=await app.inject({url:'/api/admin/finance/export?year=2026'});assert.equal(annual.statusCode,200);assert.equal(annual.rawPayload.subarray(0,2).toString(),'PK');ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));

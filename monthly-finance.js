@@ -130,6 +130,15 @@ async function withdrawalReport(c,month){
  ${nsum(val(['pending','approved']))} withdrawal_pending,${nsum(val(['rejected'],'reviewed_at'))} withdrawal_rejected,
  ${nsum(val(['kept'],'reviewed_at'))} payout_carry FROM ${source('captain_withdrawal_requests')} s`,[month+'-01']);return x;
 }
+async function confirmedPayouts(c,month){
+ const withdrawals=await exists(c,'captain_withdrawal_requests');
+ const sources=[`SELECT COALESCE('ledger:'||(p->>'friday_debit_entry_id'),'settlement:'||(p->>'id')) event_key,COALESCE(NULLIF(p->>'amount_due','')::numeric,(p->>'net')::numeric) amount,(p->>'transferred_at')::timestamptz paid_at FROM ${source('weekly_settlement_items')} s WHERE p->>'status'='transferred'`];
+ if(withdrawals)sources.push(`SELECT COALESCE('ledger:'||(p->>'ledger_entry_id'),'withdrawal:'||(p->>'id')) event_key,(p->>'amount')::numeric amount,(p->>'reviewed_at')::timestamptz paid_at FROM ${source('captain_withdrawal_requests')} s WHERE p->>'status'='transferred'`);
+ const {rows:[r]}=await c.query(`WITH raw AS(${sources.join(' UNION ALL ')}),dedup AS(SELECT event_key,MAX(amount) amount,MAX(paid_at) paid_at,COUNT(DISTINCT amount)>1 OR COUNT(DISTINCT paid_at)>1 conflict FROM raw GROUP BY event_key)
+ SELECT ${nsum("CASE WHEN paid_at >= $1::date AT TIME ZONE 'Asia/Amman' AND paid_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN GREATEST(amount,0) ELSE 0 END")} paid,
+ COUNT(*) FILTER(WHERE (paid_at IS NULL AND amount>0) OR conflict)::text missing FROM dedup`,[month+'-01']);
+ return r.missing==='0'&&withdrawals?r.paid:null;
+}
 async function journalReport(c,month){
  const accounts=(await c.query(`WITH lines AS(SELECT effective_date,debit_account account,amount balance FROM finance_journal UNION ALL SELECT effective_date,credit_account,-amount FROM finance_journal UNION ALL SELECT effective_date,account,CASE WHEN account IN ('producer_payable','prepaid','accountant_payable','other_payable','accrued_expense','debt') THEN -amount ELSE amount END FROM finance_account_openings)
  SELECT account,COALESCE(SUM(balance) FILTER(WHERE effective_date < $1::date),0)::numeric(20,3)::text opening,
@@ -166,6 +175,8 @@ export async function buildMonthlyReport(c,month){
  'إعادة بناء الماضي تعتمد على الحركات المتبقية. السجلات المحذوفة قبل تركيب هذا الإصدار لا يمكن استعادتها أو اختلاقها.'
  ];
  const {x:l,weekly,unknown}=await ledgerReport(c,month),b=await captainBalances(c,month),codes=await codeReport(c,month),transfers=await transferReport(c,month),withdrawals=await withdrawalReport(c,month),j=await journalReport(c,month),legacy=await legacyExpenses(c,month);
+ // A ledger debit may reserve an approved withdrawal; only the actual transferred record proves payment.
+ l.producer_paid=await confirmedPayouts(c,month);
  const netCommission=difference(sum(l.consumption,l.order_commission,l.extra_commission),l.production);
  const revenue=sum(l.consumption,l.order_commission,l.extra_commission,l.deductions,l.floor_net,j.revenue),expenses=sum(l.production,j.expense,legacy.expense);
  const currentAssets=sum(b.negative,...Object.entries(ACCOUNTS).filter(([,v])=>v[1]==='asset').map(([a])=>j.assets[a]));
