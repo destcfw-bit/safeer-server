@@ -74,18 +74,18 @@ async function captainBalances(c,month){
  SELECT c.id,c.status,c.group_state,
  COALESCE(SUM(l.amount) FILTER(WHERE l.created_at < $1::date AT TIME ZONE 'Asia/Amman'),0) opening,
  COALESCE(SUM(l.amount) FILTER(WHERE l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman'),0) closing,
- BOOL_OR(l.entry_type='PRODUCTION' AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') produced,
- BOOL_OR(l.entry_type='CONSUMPTION' AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') consumed
+ BOOL_OR(l.entry_type='PRODUCTION' AND l.amount>0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') produced,
+ BOOL_OR(l.entry_type='CONSUMPTION' AND l.amount<0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') consumed
  FROM captains c LEFT JOIN ledger_entries l ON l.captain_id=c.id
  WHERE c.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' GROUP BY c.id
  ) SELECT ${nsum('GREATEST(closing,0)')} positive,${nsum('GREATEST(-closing,0)')} negative,
  ${nsum('closing')} net,${nsum('opening')} opening,${nsum('closing')} closing,
- ${nsum('closing-opening')} balance_change,${nsum("CASE WHEN produced THEN closing ELSE 0 END")} producer_balances,
+ ${nsum('closing-opening')} balance_change,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN closing ELSE 0 END")} producer_balances,
  COUNT(*) FILTER(WHERE produced AND NOT COALESCE(consumed,false))::text producer_only_count,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN GREATEST(closing,0) ELSE 0 END")} producer_only_positive,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN GREATEST(-closing,0) ELSE 0 END")} producer_only_negative,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN closing ELSE 0 END")} producer_only_net,
  COUNT(*) FILTER(WHERE consumed AND NOT COALESCE(produced,false))::text consumer_only_count,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN GREATEST(closing,0) ELSE 0 END")} consumer_only_positive,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN GREATEST(-closing,0) ELSE 0 END")} consumer_only_negative,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN closing ELSE 0 END")} consumer_only_net,
  COUNT(*) FILTER(WHERE produced AND consumed)::text both_count,${nsum("CASE WHEN produced AND consumed THEN GREATEST(closing,0) ELSE 0 END")} both_positive,${nsum("CASE WHEN produced AND consumed THEN GREATEST(-closing,0) ELSE 0 END")} both_negative,${nsum("CASE WHEN produced AND consumed THEN closing ELSE 0 END")} both_net,
  COUNT(*) FILTER(WHERE NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false))::text inactive_count,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN GREATEST(closing,0) ELSE 0 END")} inactive_positive,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN GREATEST(-closing,0) ELSE 0 END")} inactive_negative,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN closing ELSE 0 END")} inactive_net,
- ${nsum("CASE WHEN consumed THEN closing ELSE 0 END")} consumer_balances,
+ ${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN closing ELSE 0 END")} consumer_balances,
  ${nsum("CASE WHEN status='frozen' THEN closing ELSE 0 END")} frozen_balances,
  ${nsum("CASE WHEN group_state IN ('removed','left','kicked') THEN closing ELSE 0 END")} removed_balances,
  COUNT(*)::text captains,COUNT(*) FILTER(WHERE closing>0)::text positive_count,COUNT(*) FILTER(WHERE closing<0)::text negative_count,COUNT(*) FILTER(WHERE closing=0)::text zero_count FROM per`,[month+'-01']);
