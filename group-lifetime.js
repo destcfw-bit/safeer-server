@@ -1,3 +1,4 @@
+import {groupPaymentsAndAdjustments} from './group-adjustments.js';
 import fs from 'node:fs/promises';
 export const GROUP_LIFETIME_SQL=`WITH facts AS (
  SELECT to_jsonb(l) p FROM ledger_entries l
@@ -21,7 +22,7 @@ export const GROUP_LIFETIME_SQL=`WITH facts AS (
  NOW() updated_at FROM balances`;
 export function registerGroupLifetime(app,{db,guard}){
  app.get('/api/admin/finance/group-lifetime',guard,async()=>{
- const {rows:[r]}=await db.query(GROUP_LIFETIME_SQL);return {ok:true,...r,currency:'JOD',scope:'all_captains_in_system_including_removed',coverage:'retained_history_only'};
+ const c=await db.connect();try{await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const {rows:[r]}=await c.query(GROUP_LIFETIME_SQL);const more=await groupPaymentsAndAdjustments(c);await c.query('COMMIT');return {ok:true,...r,...more,currency:'JOD',scope:'all_captains_in_system_including_removed',coverage:'retained_history_only'};}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
  });
  app.get('/admin/group-lifetime',guard,async(req,reply)=>reply.type('text/html; charset=utf-8').send(await fs.readFile(new URL('./GroupLifetime.html',import.meta.url),'utf8')));
 }

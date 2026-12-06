@@ -111,6 +111,21 @@ try{
  const {difference:subtract}=await imp('finance-core.js');assert.equal(subtract(groupTotals.positive,groupTotals.negative),groupTotals.net);
  assert.equal(BigInt(groupTotals.positive_count)+BigInt(groupTotals.negative_count)+BigInt(groupTotals.zero_count),BigInt(groupTotals.captains));
  assert.ok(Number(groupTotals.floor_charges)>=Number(groupTotals.floor_weeks));assert.ok(groupTotals.history_from);ok();
+ const {groupPaymentsAndAdjustments}=await imp('group-adjustments.js');const {sum:adjustmentSum,difference:adjustmentDifference}=await imp('finance-core.js');const changesBefore=await groupPaymentsAndAdjustments(db);
+ const adjust=await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,created_by_user_id) VALUES($1,50,'MANUAL_CREDIT','credit','accountant_balance_set',$2) RETURNING id",[caps[0],uid]);
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,created_by_user_id) VALUES($1,-20,'MANUAL_DEBIT','debit','accountant_balance_set',$2)",[caps[0],uid]);
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reversed_entry_id) VALUES($1,-50,'REVERSAL','debit',$2)",[caps[0],adjust.rows[0].id]);
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,created_by_user_id) VALUES($1,100,'MANUAL_CREDIT','credit','google_balance_transfer',$2)",[caps[0],uid]);
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,created_by_user_id) VALUES($1,7,'MANUAL_CREDIT','credit','challenge_bonus',$2)",[caps[0],uid]);
+ const changesAfter=await groupPaymentsAndAdjustments(db);assert.equal(changesAfter.manual_added,adjustmentSum(changesBefore.manual_added,'50.000'));assert.equal(changesAfter.manual_deducted,adjustmentSum(changesBefore.manual_deducted,'20.000'));assert.equal(changesAfter.manual_net,adjustmentDifference(changesBefore.manual_net,'20.000'));assert.equal(changesAfter.imported_balance_net,adjustmentSum(changesBefore.imported_balance_net,'100.000'));ok();
+ const paymentEntry=await entry(0,'-4.000','WITHDRAWAL','2026-12-05T12:00:00Z');
+ for(let repeat=0;repeat<2;repeat++)await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status,created_at,reviewed_at,ledger_entry_id) VALUES($1,4,'transferred','2026-12-05','2026-12-05',$2)",[caps[0],paymentEntry]);
+ const archivedSettlement=(await db.query("INSERT INTO weekly_settlements(week_start,week_end,status) VALUES('2026-07-03','2026-07-09','archived') RETURNING id")).rows[0].id;
+ await db.query("INSERT INTO weekly_settlement_items(settlement_id,captain_id,net,amount_due,status,transferred_at,friday_debit_entry_id) VALUES($1,$2,4,4,'archived','2026-12-05',$3)",[archivedSettlement,caps[0],paymentEntry]);
+ await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status,created_at,reviewed_at) VALUES($1,500,'approved','2026-12-05','2026-12-05')",[caps[0]]);
+ assert.equal((await groupPaymentsAndAdjustments(db)).producer_paid_known,adjustmentSum(changesBefore.producer_paid_known,'4.000'));ok();
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reversed_entry_id) VALUES($1,4,'REVERSAL','credit',$2)",[caps[0],paymentEntry]);
+ assert.equal((await groupPaymentsAndAdjustments(db)).producer_paid_known,changesBefore.producer_paid_known);ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 
