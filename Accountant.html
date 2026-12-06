@@ -1574,11 +1574,7 @@ body{overflow-x:hidden}
             <button class="quick-action" onclick="goToView('transactions')">سجل الحركات<small>كل القيود والتعديلات</small></button>
           </div>
         </div>
-        <section class="panel" id="dashboardSeparatedBalances" aria-label="إجمالي أرصدة الكباتن">
-<div class="cards"><article class="stat" id="dashboardCaptainBalancesCard"><span>💳 إجمالي أرصدة الكباتن</span><strong id="dashboardCaptainBalancesValue">جارٍ الحساب...</strong><small>مجموع الأرصدة الفعلية الحالية بعد الحركات المسجلة</small></article>
-</div>
-</section>
-<div id="statsCards" class="cards"></div>
+        <div id="statsCards" class="cards"></div>
         <div id="adminWithdrawalsDashboard" class="panel aw-dashboard" style="display:none" dir="rtl">
           <div class="panel-head">
             <div><h3>🧾 سحوبات الإدارة</h3><p>مصروفات ورواتب الإدارة • سجل منفصل لا يخصم من محافظ الكباتن</p></div>
@@ -2734,8 +2730,7 @@ body{overflow-x:hidden}
   window.getAdminWithdrawalsCaptainBalance=()=>Number(state?.stats?.totalBalances);
   function renderStats(){
     const s=state.stats;
-    $('dashboardCaptainBalancesValue').textContent=Number(s.totalBalances||0).toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})+' د.أ';
-    const cards=[['إجمالي الكباتن',s.totalCaptains,'كل الحسابات',true],['النشطون',s.activeCaptains,'رصيد كافٍ',true],['المجمّدون',s.frozenCaptains,'بحاجة إلى شحن',true],['حوالات معلقة',s.pendingTransfers,'بانتظار المراجعة',true],['حركات واتساب',s.pendingWhatsApp,'بانتظار الاعتماد',true]];
+    const cards=[['إجمالي الكباتن',s.totalCaptains,'كل الحسابات',true],['النشطون',s.activeCaptains,'رصيد كافٍ',true],['المجمّدون',s.frozenCaptains,'بحاجة إلى شحن',true],['حوالات معلقة',s.pendingTransfers,'بانتظار المراجعة',true],['حركات واتساب',s.pendingWhatsApp,'بانتظار الاعتماد',true],['إجمالي الأرصدة',money(s.totalBalances),'داخل محافظ الكباتن',false]];
     $('statsCards').innerHTML=cards.map((x,i)=>`<article class="stat" style="animation-delay:${i*55}ms"><span>${x[0]}</span><strong ${x[3]?`data-count="${Number(x[1]||0)}"`:''}>${x[3]?'0':x[1]}</strong><small>${x[2]}</small></article>`).join('');
     // Actual charged floor entries, net of documented refunds/reversals; dashboard read-only.
     const floorStat=document.createElement('article');

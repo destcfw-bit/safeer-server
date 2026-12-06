@@ -1,4 +1,3 @@
-import {registerDashboardBalanceTotals} from "./dashboard-balance-totals.js";
 import {initMonthlyFinance,registerMonthlyFinance,startFinanceScheduler} from "./monthly-finance.js";
 import {registerPushRoutes} from "./push-notifications.js";
 import {registerBalanceImportRoutes} from "./balance-transfer.js";
@@ -105,7 +104,6 @@ registerBalanceImportRoutes(app,requireRoles);
 registerAdminWithdrawalsRoutes(app,{db,requireRoles});
 registerMonthlyFinance(app,{db,requireRoles});
 registerFloorDeductionReport(app,{db,requireRoles});
-registerDashboardBalanceTotals(app,{db,requireRoles});
 registerPushRoutes(app,{db,requireRoles});
 
 function requireAbshirManualBridgeSecret(request,reply){
