@@ -97,6 +97,14 @@ try{
  const august=await buildMonthlyReport(db,'2026-08'),gv=k=>august.sections.balances.find(x=>x.key===k).value;
  for(const [group,expected] of Object.entries({producer_only:['1','0.000','2.000','-2.000'],consumer_only:['1','4.000','0.000','4.000'],both:['1','2.000','0.000','2.000'],inactive:['2','1.000','0.000','1.000']}))for(const [i,suffix] of ['count','positive','negative','net'].entries())assert.equal(gv(group+'_'+suffix),expected[i]);
  assert.equal(gv('captains'),'5');assert.equal(gv('positive'),'7.000');assert.equal(gv('negative'),'2.000');assert.equal(gv('net'),'5.000');ok();
+ const cycles=(await app.inject({url:'/api/admin/finance/cycles/config'})).json();assert.ok(cycles.periods.length);assert.ok(cycles.origin<'2026-11-01');
+ const cr=await app.inject({url:'/api/admin/finance/cycles/report?month=C1'});assert.equal(cr.statusCode,200,cr.body);assert.equal(cr.json().report.month,'C1');assert.ok(cr.json().report.period.floorWeeks.length<4);ok();
+ assert.equal((await post('cycles/close',{month:'C1'})).statusCode,400);assert.equal((await app.inject({url:'/api/admin/finance/cycles/export?month=C1'})).rawPayload.subarray(0,2).toString(),'PK');ok();
+ for(const at of ['2026-08-17T12:00:00Z','2026-08-24T12:00:00Z'])await entry(0,'-0.750','WEEKLY_DEDUCTION',at,{type:'WEEKLY_FLOOR'});
+ const cycleBefore=(await db.query('SELECT COUNT(*)::text n,SUM(amount)::text balance FROM ledger_entries')).rows[0];
+ const closes=await Promise.all([post('cycles/close',{month:'C1'}),post('cycles/close',{month:'C1'})]);for(const x of closes)assert.equal(x.statusCode,200,x.body);assert.equal(closes.filter(x=>!x.json().alreadyClosed).length,1);assert.equal((await db.query('SELECT COUNT(*)::int n FROM finance_cycle_snapshots')).rows[0].n,1);assert.deepEqual((await db.query('SELECT COUNT(*)::text n,SUM(amount)::text balance FROM ledger_entries')).rows[0],cycleBefore);ok();
+ const closedCycle=(await app.inject({url:'/api/admin/finance/cycles/report?month=C1'})).json().report;assert.equal(closedCycle.status,'closed');assert.equal(closedCycle.period.floorWeeks.length,4);ok();
+ assert.equal((await post('journal',{...journal,date:'2026-09-05',requestId:randomUUID()})).statusCode,409);ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 

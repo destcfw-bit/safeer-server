@@ -1,3 +1,4 @@
+import {initFinanceCycles,registerCycleRoutes,cycleScheduler} from './finance-cycles.js';
 import fs from 'node:fs/promises';
 import * as XLSX from 'xlsx';
 import {ACCOUNTS,CATEGORIES,monthKey,adjacentMonth,ammanMonth,validateJournal,sum,difference,fils,money} from './finance-core.js';
@@ -21,6 +22,7 @@ export async function initMonthlyFinance(db){
  const projection=table==='captains'?"jsonb_build_object('id',id,'status',status,'created_at',created_at,'group_state',group_state,'balance_mode',balance_mode)":"to_jsonb(t)-'code'-'phone'-'name'-'password_hash'-'image_data'-'image_token'-'image_mime'-'legacy_image_url'-'reference_text'-'note'-'description'-'payout_identifier'-'cliq_alias'-'bank_name'";
  await c.query(`INSERT INTO finance_source_archive(source_table,source_id,payload) SELECT '${table}',id::text,${projection} FROM ${table} t ON CONFLICT DO NOTHING`);
  }
+ await initFinanceCycles(c);
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 }
@@ -224,18 +226,11 @@ export async function closeFinanceMonth(db,month,actor=null,now=new Date()){
  await c.query('COMMIT');return {alreadyClosed:!r.rowCount,report};
  }catch(e){await c.query('ROLLBACK');throw e;}finally{await c.query('SELECT pg_advisory_unlock(hashtext($1))',['finance-month:'+month]);c.release();}
 }
-export function startFinanceScheduler(db,logger){
- let busy=false;const tick=async()=>{if(busy)return;busy=true;try{
- const first=(await db.query("SELECT to_char(installed_at AT TIME ZONE 'Asia/Amman','YYYY-MM') month FROM finance_meta")).rows[0]?.month;
- const end=ammanMonth();for(let m=first;m&&m<end;m=adjacentMonth(m,1))await closeFinanceMonth(db,m);
- }catch(error){logger.error({error},'Monthly finance close failed; retrying without changing balances');}finally{busy=false;}};
- // PostgreSQL period boundaries use Jordan time, including catch-up after downtime.
- let stopped=false,boundaryTimer;
- const scheduleBoundary=async()=>{try{const {rows:[r]}=await db.query("SELECT GREATEST(1,EXTRACT(EPOCH FROM ((date_trunc('month',now() AT TIME ZONE 'Asia/Amman')+interval '1 month') AT TIME ZONE 'Asia/Amman'-now()))*1000)::bigint::text delay");if(stopped)return;boundaryTimer=setTimeout(()=>{void tick();void scheduleBoundary();},Math.min(Number(r.delay),86400000));boundaryTimer.unref();}catch(error){if(!stopped){boundaryTimer=setTimeout(()=>void scheduleBoundary(),30000);boundaryTimer.unref();logger.error({error},'Finance boundary scheduler will retry');}}};
- const timer=setInterval(tick,30000);timer.unref();void tick();void scheduleBoundary();return ()=>{stopped=true;clearInterval(timer);clearTimeout(boundaryTimer);};
-}
+export function startFinanceScheduler(db,logger){return cycleScheduler(db,logger,buildMonthlyReport);}
 async function transaction(db,fn,readOnly=false){const c=await db.connect();try{await c.query(readOnly?'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY':'BEGIN');const result=await fn(c);await c.query('COMMIT');return result;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}
 async function writableMonth(c,date){
+ await c.query("SELECT pg_advisory_xact_lock(hashtext('finance-cycles'))");
+ if((await c.query('SELECT 1 FROM finance_cycle_snapshots WHERE $1::date>=start_date AND $1::date<end_date',[date])).rowCount)throw fail('الدورة مسكرة؛ سجّل تصحيحًا في دورة مفتوحة',409);
  const month=date.slice(0,7);if((await c.query("SELECT $1::date > (now() AT TIME ZONE 'Asia/Amman')::date future",[date])).rows[0].future)throw fail('لا يمكن تسجيل حركة بتاريخ مستقبلي');
  await c.query('SELECT pg_advisory_xact_lock(hashtext($1))',['finance-month:'+month]);
  if((await c.query('SELECT 1 FROM finance_months WHERE month=$1::date',[month+'-01'])).rowCount)throw fail('الشهر مسكّر؛ سجّل تسوية موثقة في شهر مفتوح مع مرجع القيد السابق',409);
@@ -248,6 +243,7 @@ function decodeAttachment(value){
 }
 export function registerMonthlyFinance(app,{db,requireRoles}){
  const guard={preHandler:[requireRoles('admin'),async(req,reply)=>{if(reply.sent)return;if(req.user?.delegated||req.user?.captainId)return reply.code(403).send({error:'main_admin_only'});reply.header('Cache-Control','no-store');}]};
+ registerCycleRoutes(app,{db,guard,build:buildMonthlyReport,accounts:ACCOUNTS,categories:CATEGORIES});
  app.get('/api/admin/finance/config',guard,async()=>({accounts:ACCOUNTS,categories:CATEGORIES,month:ammanMonth()}));
  app.get('/api/admin/finance/report',guard,async req=>{const month=monthKey(req.query?.month||ammanMonth());return transaction(db,async c=>({report:await readReport(c,month),previous:month==='2000-01'?null:await readReport(c,adjacentMonth(month,-1))}),true);});
  app.get('/api/admin/finance/archive',guard,async()=>({months:(await db.query("SELECT to_char(month,'YYYY-MM') month,closed_at FROM finance_months ORDER BY month DESC")).rows}));
@@ -264,7 +260,7 @@ export function registerMonthlyFinance(app,{db,requireRoles}){
  });
  app.post('/api/admin/finance/opening',guard,async req=>{
  const b=req.body||{},date=String(b.date||'');monthKey(date.slice(0,7));
- if(!ACCOUNTS[b.account]||!['asset','fixed','liability'].includes(ACCOUNTS[b.account][1])||!/^20\d{2}-(0[1-9]|1[0-2])-01$/.test(date)||!String(b.note||'').trim()||String(b.note).length>2000)throw fail('حساب أو تاريخ افتتاحي غير صالح؛ اختر أول يوم في الشهر وأضف ملاحظة');
+ if(!ACCOUNTS[b.account]||!['asset','fixed','liability'].includes(ACCOUNTS[b.account][1])||!/^20\d{2}-(0[1-9]|1[0-2])-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T00:00:00Z'))||new Date(date+'T00:00:00Z').toISOString().slice(0,10)!==date||!String(b.note||'').trim()||String(b.note).length>2000)throw fail('حساب أو تاريخ افتتاحي غير صالح؛ اختر تاريخ بداية الدورة وأضف ملاحظة');
  const amount=money(fils(b.amount));return transaction(db,async c=>{await writableMonth(c,date);
  if((await c.query('SELECT 1 FROM finance_journal WHERE (debit_account=$1 OR credit_account=$1) AND effective_date<$2::date',[b.account,date])).rowCount)throw fail('يوجد قيد أقدم من تاريخ الافتتاح؛ اختر بداية أقدم أو سجل تسوية');
  const r=await c.query('INSERT INTO finance_account_openings(account,effective_date,amount,note,created_by) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING account',[b.account,date,amount,b.note,req.user.sub]);if(!r.rowCount)throw fail('رصيد البداية مسجل؛ استخدم قيد تسوية لتعديله',409);await audit(c,req.user.sub,'account.opening',b.account,{date,amount,note:b.note});return {ok:true};});
