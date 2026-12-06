@@ -287,6 +287,24 @@ app.get("/stats", {preHandler:[requireRoles("admin","accountant")]}, async () =>
   time:new Date().toISOString()
 }));
 
+// Friday 00:00 Asia/Amman -> following Friday 00:00 (exclusive), production only.
+app.get("/api/dashboard/weekly-production",{preHandler:[requireRoles("admin","accountant")]},async()=>{
+ const result=await db.query(`
+ WITH clock AS (
+   SELECT (NOW() AT TIME ZONE 'Asia/Amman') AS local_now
+ ), bounds AS (
+   SELECT (date_trunc('day',local_now) - ((EXTRACT(DOW FROM local_now)::int+2)%7)*INTERVAL '1 day') AS start_local FROM clock
+ )
+ SELECT b.start_local::text AS week_start,
+        (b.start_local+INTERVAL '7 days')::text AS week_end,
+        COALESCE(SUM(l.amount) FILTER(WHERE l.entry_type='PRODUCTION' AND l.reversed_at IS NULL),0)::numeric(20,3)::text AS total
+ FROM bounds b LEFT JOIN ledger_entries l
+ ON l.created_at >= b.start_local AT TIME ZONE 'Asia/Amman'
+ AND l.created_at < (b.start_local+INTERVAL '7 days') AT TIME ZONE 'Asia/Amman'
+ GROUP BY b.start_local`);
+ return {ok:true,...result.rows[0]};
+});
+
 app.post("/auth/login", async (request, reply) => {
   if(!loginAllowed(request,"auth"))return reply.code(429).send({ok:false,error:"too_many_login_attempts"});
   const {username,password} = request.body || {};

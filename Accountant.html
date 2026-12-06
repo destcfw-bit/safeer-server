@@ -2742,6 +2742,16 @@ body{overflow-x:hidden}
       .then(async response=>{const data=await response.json();if(!response.ok||!data.ok)throw Error(data.error||'unavailable');return data})
       .then(data=>{if(token!==floorToken)return;const target=document.getElementById('floorDeductionsValue');if(target)target.textContent=money(data.amount);const period=document.getElementById('floorDeductionsPeriod');if(period&&data.weekStart&&data.weekEnd)period.textContent='من '+data.weekStart+' إلى '+data.weekEnd+' • تقرير فقط، لا يغيّر الأرصدة';})
       .catch(()=>{if(token!==floorToken)return;const target=document.getElementById('floorDeductionsValue');if(target)target.textContent='تعذّر التحميل';});
+    const weeklyCard=document.createElement('article');
+    weeklyCard.className='stat';
+    weeklyCard.id='weeklyProductionCard';
+    weeklyCard.innerHTML='<span>📦 إجمالي الإنتاج الأسبوعي</span><strong id="weeklyProductionValue">جارٍ الحساب...</strong><small id="weeklyProductionPeriod">من الجمعة 00:00 إلى نهاية الخميس</small>';
+    $('statsCards').appendChild(weeklyCard);
+    const sessionToken=token;
+    fetch('/api/dashboard/weekly-production',{headers:{Authorization:'Bearer '+sessionToken}})
+      .then(async response=>{const d=await response.json();if(!response.ok||!d.ok)throw Error(d.error||'unavailable');return d})
+      .then(d=>{if(token!==sessionToken||!document.getElementById('weeklyProductionValue'))return;document.getElementById('weeklyProductionValue').textContent=Number(d.total).toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})+' د.أ';document.getElementById('weeklyProductionPeriod').textContent='من '+String(d.week_start).slice(0,10)+' إلى '+String(d.week_end).slice(0,10)+' · توقيت الأردن';})
+      .catch(()=>{if(token===sessionToken&&document.getElementById('weeklyProductionValue'))document.getElementById('weeklyProductionValue').textContent='تعذّر التحميل';});
     window.updateAdminWithdrawalNet?.();
     requestAnimationFrame(animateCounters);
   }

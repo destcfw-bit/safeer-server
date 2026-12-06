@@ -126,6 +126,12 @@ try{
  assert.equal((await groupPaymentsAndAdjustments(db)).producer_paid_known,adjustmentSum(changesBefore.producer_paid_known,'4.000'));ok();
  await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reversed_entry_id) VALUES($1,4,'REVERSAL','credit',$2)",[caps[0],paymentEntry]);
  assert.equal((await groupPaymentsAndAdjustments(db)).producer_paid_known,changesBefore.producer_paid_known);ok();
+ const {readFileSync}=await import('node:fs');const productionServer=readFileSync(new URL('server.js',dir),'utf8');
+ const weeklyStart=productionServer.indexOf('app.get("/api/dashboard/weekly-production"'),weeklySql=productionServer.slice(weeklyStart).match(/db.query\(\x60([\s\S]*?)\x60\)/)[1].replace('NOW()','$1::timestamptz');
+ const weekQuery=()=>db.query(weeklySql,['2026-12-06T12:00:00Z']).then(x=>x.rows[0]);
+ const beforeWeek=await weekQuery();
+ for(const [amount,type,at,reversed] of [['2.125','PRODUCTION','2026-12-03T21:00:00Z',null],['4.000','PRODUCTION','2026-12-03T20:59:59.999Z',null],['8.000','PRODUCTION','2026-12-10T21:00:00Z',null],['16.000','PRODUCTION','2026-12-05T12:00:00Z','2026-12-05T13:00:00Z'],['32.000','RECHARGE','2026-12-05T12:00:00Z',null]])await db.query('INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,reversed_at) VALUES($1,$2,$3,$4,$5,$6)',[caps[0],amount,type,'credit',at,reversed]);
+ const afterWeek=await weekQuery();const {sum:weeklySum}=await imp('finance-core.js');assert.equal(afterWeek.total,weeklySum(beforeWeek.total,'2.125'));assert.equal(afterWeek.week_start.slice(0,10),'2026-12-04');assert.equal(afterWeek.week_end.slice(0,10),'2026-12-11');ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 
