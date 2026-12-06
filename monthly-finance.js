@@ -81,6 +81,10 @@ async function captainBalances(c,month){
  ) SELECT ${nsum('GREATEST(closing,0)')} positive,${nsum('GREATEST(-closing,0)')} negative,
  ${nsum('closing')} net,${nsum('opening')} opening,${nsum('closing')} closing,
  ${nsum('closing-opening')} balance_change,${nsum("CASE WHEN produced THEN closing ELSE 0 END")} producer_balances,
+ COUNT(*) FILTER(WHERE produced AND NOT COALESCE(consumed,false))::text producer_only_count,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN GREATEST(closing,0) ELSE 0 END")} producer_only_positive,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN GREATEST(-closing,0) ELSE 0 END")} producer_only_negative,${nsum("CASE WHEN produced AND NOT COALESCE(consumed,false) THEN closing ELSE 0 END")} producer_only_net,
+ COUNT(*) FILTER(WHERE consumed AND NOT COALESCE(produced,false))::text consumer_only_count,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN GREATEST(closing,0) ELSE 0 END")} consumer_only_positive,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN GREATEST(-closing,0) ELSE 0 END")} consumer_only_negative,${nsum("CASE WHEN consumed AND NOT COALESCE(produced,false) THEN closing ELSE 0 END")} consumer_only_net,
+ COUNT(*) FILTER(WHERE produced AND consumed)::text both_count,${nsum("CASE WHEN produced AND consumed THEN GREATEST(closing,0) ELSE 0 END")} both_positive,${nsum("CASE WHEN produced AND consumed THEN GREATEST(-closing,0) ELSE 0 END")} both_negative,${nsum("CASE WHEN produced AND consumed THEN closing ELSE 0 END")} both_net,
+ COUNT(*) FILTER(WHERE NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false))::text inactive_count,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN GREATEST(closing,0) ELSE 0 END")} inactive_positive,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN GREATEST(-closing,0) ELSE 0 END")} inactive_negative,${nsum("CASE WHEN NOT COALESCE(produced,false) AND NOT COALESCE(consumed,false) THEN closing ELSE 0 END")} inactive_net,
  ${nsum("CASE WHEN consumed THEN closing ELSE 0 END")} consumer_balances,
  ${nsum("CASE WHEN status='frozen' THEN closing ELSE 0 END")} frozen_balances,
  ${nsum("CASE WHEN group_state IN ('removed','left','kicked') THEN closing ELSE 0 END")} removed_balances,
@@ -170,7 +174,7 @@ export async function buildMonthlyReport(c,month){
  'أرصدة الشحن والأكواد ليست إيرادات. دفع المنتجين تدفق نقدي وتسوية التزام ولا يُسجّل تكلفة إنتاج ثانية.',
  'الأرصدة الموجبة مختلطة الطبيعة؛ لا يمكن تقسيمها بأمان إلى شحن مسبق ومستحقات إنتاج دون تسوية موثقة.',
  'التحصيلات غير المربوطة باستحقاق محدد لا توزّع افتراضيًا بين الأرضيات والعمولات. صافي الربح النقدي غير متوفر دون هذا الربط.',
- 'تصنيف المنتج والمستهلك يعتمد على حركات الفترة وقد يشمل التصنيفان نفس الكابتن؛ لا يجمعان لحساب الصافي. حالة التجميد والإزالة من القروب هي الحالة الحالية المتوفرة.',
+ 'تصنيف المنتج فقط والمستهلك فقط والمنتج والمستهلك يعتمد على حركات الإنتاج والاستهلاك خلال الشهر. الفئات منفصلة؛ الأرصدة تشمل المرحّل حتى نهاية الفترة، ولا تعني ربح الشهر. حالة التجميد والإزالة من القروب هي الحالة الحالية المتوفرة.',
  'رصيد حساب يدوي غير مهيأ يظهر كغير متوفر. القيود اليدوية لا تغيّر أرصدة الكباتن. لا تُدخل مستحقات الكباتن أو الأكواد مرة أخرى ضمن الموجودات اليدوية.',
  'إعادة بناء الماضي تعتمد على الحركات المتبقية. السجلات المحذوفة قبل تركيب هذا الإصدار لا يمكن استعادتها أو اختلاقها.'
  ];

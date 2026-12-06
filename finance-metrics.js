@@ -31,7 +31,23 @@ floor_exempt_value|إجمالي الإعفاءات من الأرضيات
 floor_captains|عدد الكباتن الذين نزلت عليهم الأرضية|count
 floor_exempt_count|عدد الكباتن المعفيين|count
 floor_net|صافي إيرادات الأرضيات`,
- balances:`positive|إجمالي الأرصدة الموجبة لجميع الكباتن
+ balances:`producer_only_count|عدد المنتجين فقط|count
+producer_only_positive|الأرصدة الموجبة — المنتجين فقط
+producer_only_negative|السوالب — المنتجين فقط
+producer_only_net|صافي الأرصدة — المنتجين فقط
+consumer_only_count|عدد المستهلكين فقط|count
+consumer_only_positive|الأرصدة الموجبة — المستهلكين فقط
+consumer_only_negative|السوالب — المستهلكين فقط
+consumer_only_net|صافي الأرصدة — المستهلكين فقط
+both_count|عدد المنتجين والمستهلكين|count
+both_positive|الأرصدة الموجبة — المنتجين والمستهلكين
+both_negative|السوالب — المنتجين والمستهلكين
+both_net|صافي الأرصدة — المنتجين والمستهلكين
+inactive_count|عدد من لم ينتج أو يستهلك هذا الشهر|count
+inactive_positive|الأرصدة الموجبة — من لم ينتج أو يستهلك هذا الشهر
+inactive_negative|السوالب — من لم ينتج أو يستهلك هذا الشهر
+inactive_net|صافي الأرصدة — من لم ينتج أو يستهلك هذا الشهر
+positive|إجمالي الأرصدة الموجبة لجميع الكباتن
 negative|إجمالي الأرصدة السالبة لجميع الكباتن (قيمة مطلقة)
 net|صافي أرصدة الكباتن
 producer_balances|إجمالي أرصدة المنتجين

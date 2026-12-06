@@ -85,6 +85,12 @@ try{
  assert.equal((await buildMonthlyReport(db,'2026-12')).sections.payouts.find(x=>x.key==='producer_paid').value,'3.000');ok();
  assert.equal((await app.inject({url:'/api/admin/finance/annual?year=2026'})).statusCode,200);ok();
  const annual=await app.inject({url:'/api/admin/finance/export?year=2026'});assert.equal(annual.statusCode,200);assert.equal(annual.rawPayload.subarray(0,2).toString(),'PK');ok();
+ // Mutually exclusive monthly activity groups, including inactive and zero-balance captains.
+ const grouped=(await db.query("INSERT INTO captains(name,phone,created_at,status) VALUES ('only producer','0790000011','2026-08-01','active'),('only consumer','0790000012','2026-08-01','active'),('both roles','0790000013','2026-08-01','active'),('recharge only','0790000014','2026-08-01','active'),('zero balance','0790000015','2026-08-01','active') RETURNING id")).rows.map(x=>x.id);
+ for(const [cap,amount,type,at] of [[0,'5.000','PRODUCTION','2026-08-10T12:00:00Z'],[0,'-7.000','WEEKLY_DEDUCTION','2026-08-10T12:00:00Z'],[1,'6.000','RECHARGE','2026-08-10T12:00:00Z'],[1,'-2.000','CONSUMPTION','2026-08-10T12:00:00Z'],[2,'3.000','PRODUCTION','2026-08-10T12:00:00Z'],[2,'-1.000','CONSUMPTION','2026-08-10T12:00:00Z'],[3,'1.000','RECHARGE','2026-08-31T20:59:59.999Z'],[4,'9.000','PRODUCTION','2026-08-31T21:00:00Z']])await db.query('INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata) VALUES($1,$2,$3,$4,$5,$6)',[grouped[cap],amount,type,amount.startsWith('-')?'debit':'credit',at,type==='WEEKLY_DEDUCTION'?{type:'WEEKLY_FLOOR'}:{}]);
+ const august=await buildMonthlyReport(db,'2026-08'),gv=k=>august.sections.balances.find(x=>x.key===k).value;
+ for(const [group,expected] of Object.entries({producer_only:['1','0.000','2.000','-2.000'],consumer_only:['1','4.000','0.000','4.000'],both:['1','2.000','0.000','2.000'],inactive:['2','1.000','0.000','1.000']}))for(const [i,suffix] of ['count','positive','negative','net'].entries())assert.equal(gv(group+'_'+suffix),expected[i]);
+ assert.equal(gv('captains'),'5');assert.equal(gv('positive'),'7.000');assert.equal(gv('negative'),'2.000');assert.equal(gv('net'),'5.000');ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 
