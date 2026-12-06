@@ -105,6 +105,14 @@ try{
  const closes=await Promise.all([post('cycles/close',{month:'C1'}),post('cycles/close',{month:'C1'})]);for(const x of closes)assert.equal(x.statusCode,200,x.body);assert.equal(closes.filter(x=>!x.json().alreadyClosed).length,1);assert.equal((await db.query('SELECT COUNT(*)::int n FROM finance_cycle_snapshots')).rows[0].n,1);assert.deepEqual((await db.query('SELECT COUNT(*)::text n,SUM(amount)::text balance FROM ledger_entries')).rows[0],cycleBefore);ok();
  const closedCycle=(await app.inject({url:'/api/admin/finance/cycles/report?month=C1'})).json().report;assert.equal(closedCycle.status,'closed');assert.equal(closedCycle.period.floorWeeks.length,4);ok();
  assert.equal((await post('journal',{...journal,date:'2026-09-05',requestId:randomUUID()})).statusCode,409);ok();
+ const {DASHBOARD_BALANCE_TOTALS_SQL}=await imp('dashboard-balance-totals.js');
+ const bt=()=>db.query(DASHBOARD_BALANCE_TOTALS_SQL).then(x=>x.rows[0]);
+ const initial=await bt();assert.equal(initial.captain_balances,(await db.query('SELECT SUM(amount)::numeric(20,3)::text balance FROM ledger_entries')).rows[0].balance);
+ const floorId=(await db.query("SELECT id FROM ledger_entries WHERE entry_type='WEEKLY_DEDUCTION' AND metadata->>'type'='WEEKLY_FLOOR' LIMIT 1")).rows[0].id;
+ const refund=(await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,reference_id) VALUES($1,0.500,'MANUAL_ADJUSTMENT','credit','safeer_half_floor_refund',$2) RETURNING id",[caps[0],String(floorId)])).rows[0].id;
+ const {difference}=await imp('finance-core.js');assert.equal((await bt()).floor_total,difference(initial.floor_total,'0.500'));
+ await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reversed_entry_id) VALUES($1,-0.500,'REVERSAL','debit',$2)",[caps[0],refund]);
+ assert.equal((await bt()).floor_total,initial.floor_total);ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 
