@@ -1574,10 +1574,10 @@ body{overflow-x:hidden}
             <button class="quick-action" onclick="goToView('transactions')">سجل الحركات<small>كل القيود والتعديلات</small></button>
           </div>
         </div>
-        <section class="panel" id="dashboardSeparatedBalances" aria-label="الأرضيات وأرصدة الكباتن">
+        <section class="panel" id="dashboardSeparatedBalances" aria-label="إجمالي أرصدة الكباتن">
 <div class="cards"><article class="stat" id="dashboardCaptainBalancesCard"><span>💳 إجمالي أرصدة الكباتن</span><strong id="dashboardCaptainBalancesValue">جارٍ الحساب...</strong><small>مجموع الأرصدة الفعلية الحالية بعد الحركات المسجلة</small></article>
-<article class="stat" id="dashboardAllFloorsCard"><span>🧾 إجمالي الأرضيات</span><strong id="dashboardAllFloorsValue">جارٍ الحساب...</strong><small>من بداية السجل المتوفر، بعد الاسترجاعات والإلغاءات المسجلة</small></article></div>
-<p style="font-size:12px;color:var(--muted);margin:12px 0 0">الأرضيات معروضة مستقلة؛ أثر خصمها موجود أصلًا في أرصدة الكباتن، ولا تُضاف إليها مرة ثانية.</p></section>
+</div>
+</section>
 <div id="statsCards" class="cards"></div>
         <div id="adminWithdrawalsDashboard" class="panel aw-dashboard" style="display:none" dir="rtl">
           <div class="panel-head">
@@ -2734,14 +2734,7 @@ body{overflow-x:hidden}
   window.getAdminWithdrawalsCaptainBalance=()=>Number(state?.stats?.totalBalances);
   function renderStats(){
     const s=state.stats;
-    const separatedMoney=v=>{const [whole,part='']=String(v).split('.');return whole.replace(/\B(?=(\d{3})+(?!\d))/g,',')+'.'+part.padEnd(3,'0')+' د.أ';};
-    const balanceNode=$('dashboardCaptainBalancesValue'),allFloorsNode=$('dashboardAllFloorsValue');
-    balanceNode.textContent=money(s.totalBalances);allFloorsNode.textContent='جارٍ الحساب...';
-    const totalsToken=token;
-    fetch('/api/dashboard/balance-floor-totals',{headers:{Authorization:'Bearer '+totalsToken},cache:'no-store'})
-      .then(async response=>{const d=await response.json();if(!response.ok||!d.ok)throw Error('unavailable');return d;})
-      .then(d=>{if(token!==totalsToken)return;balanceNode.textContent=separatedMoney(d.captainBalances);allFloorsNode.textContent=separatedMoney(d.floorTotal);})
-      .catch(()=>{if(token===totalsToken)allFloorsNode.textContent='تعذّر تحميل إجمالي الأرضيات';});
+    $('dashboardCaptainBalancesValue').textContent=Number(s.totalBalances||0).toLocaleString('en-US',{minimumFractionDigits:3,maximumFractionDigits:3})+' د.أ';
     const cards=[['إجمالي الكباتن',s.totalCaptains,'كل الحسابات',true],['النشطون',s.activeCaptains,'رصيد كافٍ',true],['المجمّدون',s.frozenCaptains,'بحاجة إلى شحن',true],['حوالات معلقة',s.pendingTransfers,'بانتظار المراجعة',true],['حركات واتساب',s.pendingWhatsApp,'بانتظار الاعتماد',true]];
     $('statsCards').innerHTML=cards.map((x,i)=>`<article class="stat" style="animation-delay:${i*55}ms"><span>${x[0]}</span><strong ${x[3]?`data-count="${Number(x[1]||0)}"`:''}>${x[3]?'0':x[1]}</strong><small>${x[2]}</small></article>`).join('');
     // Actual charged floor entries, net of documented refunds/reversals; dashboard read-only.
