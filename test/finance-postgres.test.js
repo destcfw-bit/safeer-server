@@ -105,6 +105,12 @@ try{
  const closes=await Promise.all([post('cycles/close',{month:'C1'}),post('cycles/close',{month:'C1'})]);for(const x of closes)assert.equal(x.statusCode,200,x.body);assert.equal(closes.filter(x=>!x.json().alreadyClosed).length,1);assert.equal((await db.query('SELECT COUNT(*)::int n FROM finance_cycle_snapshots')).rows[0].n,1);assert.deepEqual((await db.query('SELECT COUNT(*)::text n,SUM(amount)::text balance FROM ledger_entries')).rows[0],cycleBefore);ok();
  const closedCycle=(await app.inject({url:'/api/admin/finance/cycles/report?month=C1'})).json().report;assert.equal(closedCycle.status,'closed');assert.equal(closedCycle.period.floorWeeks.length,4);ok();
  assert.equal((await post('journal',{...journal,date:'2026-09-05',requestId:randomUUID()})).statusCode,409);ok();
+ const {GROUP_LIFETIME_SQL}=await imp('group-lifetime.js');
+ const groupTotals=(await db.query(GROUP_LIFETIME_SQL)).rows[0];
+ assert.equal(groupTotals.net,(await db.query('SELECT SUM(amount)::numeric(20,3)::text value FROM ledger_entries')).rows[0].value);
+ const {difference:subtract}=await imp('finance-core.js');assert.equal(subtract(groupTotals.positive,groupTotals.negative),groupTotals.net);
+ assert.equal(BigInt(groupTotals.positive_count)+BigInt(groupTotals.negative_count)+BigInt(groupTotals.zero_count),BigInt(groupTotals.captains));
+ assert.ok(Number(groupTotals.floor_charges)>=Number(groupTotals.floor_weeks));assert.ok(groupTotals.history_from);ok();
  await app.close();console.log(JSON.stringify({repo,passed:count,postgres:'16.14',productionTouched:false}));
 }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();}
 

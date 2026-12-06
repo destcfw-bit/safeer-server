@@ -1,3 +1,4 @@
+import {registerGroupLifetime} from './group-lifetime.js';
 import {initFinanceCycles,registerCycleRoutes,cycleScheduler} from './finance-cycles.js';
 import fs from 'node:fs/promises';
 import * as XLSX from 'xlsx';
@@ -244,6 +245,7 @@ function decodeAttachment(value){
 export function registerMonthlyFinance(app,{db,requireRoles}){
  const guard={preHandler:[requireRoles('admin'),async(req,reply)=>{if(reply.sent)return;if(req.user?.delegated||req.user?.captainId)return reply.code(403).send({error:'main_admin_only'});reply.header('Cache-Control','no-store');}]};
  registerCycleRoutes(app,{db,guard,build:buildMonthlyReport,accounts:ACCOUNTS,categories:CATEGORIES});
+ registerGroupLifetime(app,{db,guard});
  app.get('/api/admin/finance/config',guard,async()=>({accounts:ACCOUNTS,categories:CATEGORIES,month:ammanMonth()}));
  app.get('/api/admin/finance/report',guard,async req=>{const month=monthKey(req.query?.month||ammanMonth());return transaction(db,async c=>({report:await readReport(c,month),previous:month==='2000-01'?null:await readReport(c,adjacentMonth(month,-1))}),true);});
  app.get('/api/admin/finance/archive',guard,async()=>({months:(await db.query("SELECT to_char(month,'YYYY-MM') month,closed_at FROM finance_months ORDER BY month DESC")).rows}));
