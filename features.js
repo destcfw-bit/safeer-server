@@ -1446,9 +1446,9 @@ export async function fridayPreview(periodKey=lastCompletedWeek().end){
     // الجمعة تعرض أي أرضية مفقودة للتدقيق فقط ولا تنشئ خصمًا بديلًا؛ هذا يمنع
     // نزول الأرضية في توقيت غير Wednesday 00:00.
     const floorPaid=money(x.floor_paid),batchPaid=money(x.batch_paid);
-    const missingFloor=classification!=="NO_ACTIVITY"?money(Math.max(0,FLOOR-floorPaid)):0;
+    const missingFloor=consQty>0?money(Math.max(0,FLOOR-floorPaid)):0;
     const missingBatch=0;
-    if(classification!=="NO_ACTIVITY"&&Math.abs(floorPaid-FLOOR)>.001)floorIssues.push({captainId:String(x.id),captainName:x.name,expected:FLOOR,actual:floorPaid,missing:missingFloor});
+    if(Math.abs(floorPaid-(consQty>0?FLOOR:0))>.001)floorIssues.push({captainId:String(x.id),captainName:x.name,expected:consQty>0?FLOOR:0,actual:floorPaid,missing:missingFloor});
     const autoDed=0,before=money(n(x.balance)),due=classification==="PRODUCER"?money(Math.max(0,before-RESERVE)):0;
     return {captainId:String(x.id),captainName:x.name,phone:x.phone,classification,production:money(x.production),consumption:money(x.consumption),movementProduction:money(x.production),movementConsumption:money(x.consumption),productionMovementCount:prodQty,consumptionMovementCount:consQty,movementCount:effectiveCount,deductions:money(floorPaid+batchPaid),net:money(n(x.production)-n(x.consumption)),currentBalance:money(x.balance),cutoffBalance:money(x.balance),laterMovementDelta:0,laterRechargeTotal:0,laterNetChange:0,projectedCurrentAfterAutomaticDeductions:before,projectedActualBalanceAfterTransfer:money(before-due),projectedFloor:0,missingScheduledFloor:missingFloor,projectedOrderDeduction:0,projectedAutomaticDeductions:autoDed,balanceBefore:before,reserveAmount:classification==="PRODUCER"?RESERVE:0,amountDue:due,balanceAfter:money(before-due),payoutName:x.payout_name||x.name,payoutMethod:x.payout_method||"",payoutIdentifier:x.payout_identifier||""}
   });
@@ -3183,13 +3183,14 @@ export async function applyThursdayFixedDeduction(now=new Date(),createdBy=null)
     const startAt=new Date(Math.max(weekStartAt.getTime(),Number.isFinite(resetAt.getTime())?resetAt.getTime():weekStartAt.getTime())).toISOString();
     const endExclusive=new Date(new Date(`${end}T00:00:00+03:00`).getTime()+24*60*60*1000).toISOString();
 
-    // SAFEER: charge only captains with actual non-reversed inventory this week.
+    // SAFEER: charge only captains with actual non-reversed consumption this week.
     const caps=await db.query(`
       SELECT c.id,c.name FROM captains c
       WHERE c.status<>'disabled' AND EXISTS (
         SELECT 1 FROM ledger_entries le
         WHERE le.captain_id=c.id AND le.reversed_at IS NULL
-          AND le.entry_type IN ('PRODUCTION','CONSUMPTION')
+          AND le.entry_type='CONSUMPTION'
+          AND COALESCE(le.reference_type,'')<>'green_partial'
           AND le.amount<>0
           AND le.created_at >= $1::timestamptz
           AND le.created_at < $2::timestamptz
