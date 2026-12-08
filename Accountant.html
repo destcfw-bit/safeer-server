@@ -1772,6 +1772,13 @@ body{overflow-x:hidden}
       </section>
 
       <section id="view-settlements" class="view">
+        <div class="panel" id="autoPayoutPreviewPanel">
+          <div class="panel-head"><div><h3>المستحقات التلقائية — معاينة تطويرية</h3><p>آخر خميس الساعة 8 مساءً، المنتج أولًا ثم المختلط.</p></div><div class="top-actions"><button type="button" class="btn btn-primary" id="autoPayoutRefresh">تحديث المعاينة</button><button type="button" class="btn btn-soft" id="autoPayoutCopy" disabled>نسخ المعاينة</button></div></div>
+          <div class="settlement-note">هذه معاينة فقط، لا تمثل حوالات معتمدة ولا تحجز أو تخصم أي رصيد. نظام التسوية الحالي ما زال يعمل.</div>
+          <div id="autoPayoutSummary" role="status" style="margin:12px 0"></div>
+          <div id="autoPayoutRows" style="display:grid;gap:8px"></div>
+        </div>
+
         <div id="settlementStats" class="cards"></div>
         <div class="panel settlement-current">
           <div class="panel-head"><div><h3>🔒 إغلاق وترحيل الجمعة</h3><p>ضغطة واحدة: إغلاق مؤقت، تثبيت نهاية الأسبوع والمستحقات، ثم فتح القروب</p></div><div class="top-actions"><button id="startFridayGroupBtn" class="btn btn-primary" onclick="startFridayGroupClosureClient()">🔒 إغلاق وترحيل الجمعة</button><button id="refreshFridayGroupBtn" class="btn btn-soft" onclick="refreshFridayGroupSessionClient()">تحديث الحالة</button><button id="forceOpenFridayGroupBtn" class="btn btn-danger" onclick="forceOpenFridayGroupClient()">فتح القروب الآن</button></div></div>
@@ -6986,5 +6993,44 @@ window.loadAdminWithdrawalPage=loadPage;
 })();
 </script>
 <script src="/finance-ui.js?v=20261206-group-lifetime" defer></script>
+
+<script>
+(()=>{
+  const $=id=>document.getElementById(id);
+  let rows=[];
+  const groupLabels={PRODUCER:"منتج",MIXED:"مختلط"};
+  const token=()=>new URLSearchParams(location.search).get("delegated")==="1"?sessionStorage.getItem("abshir_delegated_admin_token"):localStorage.getItem("abshir_accountant_token");
+  const line=r=>[r.name,r.phone,r.payoutIdentifier||"الكليك غير مسجل",r.proposedAmount+" د.أ"].join(" | ");
+  const previewText=r=>"معاينة غير معتمدة — لا تحول بناءً عليها\n"+line(r);
+  async function copy(value){try{await navigator.clipboard.writeText(value);$("autoPayoutSummary").textContent="تم نسخ المعاينة غير المعتمدة."}catch{$("autoPayoutSummary").textContent="تعذر النسخ؛ يرجى نسخ النص يدويًا."}}
+  const make=(tag,content)=>{const el=document.createElement(tag);el.textContent=content;return el};
+  $("autoPayoutRefresh").addEventListener("click",async()=>{
+    const summary=$("autoPayoutSummary"),target=$("autoPayoutRows"),button=$("autoPayoutRefresh");
+    button.disabled=true;rows=[];target.replaceChildren();$("autoPayoutCopy").disabled=true;summary.textContent="جاري الحساب...";
+    try{
+      const auth=token();if(!auth)throw new Error("سجّل الدخول أولًا");
+      const response=await fetch("/api/automatic-payouts/preview",{headers:{Authorization:"Bearer "+auth},cache:"no-store"});
+      if(!response.ok)throw new Error("تعذر تحميل المعاينة ("+response.status+")");
+      const data=await response.json();
+      rows=data.rows.filter(r=>Number(r.proposedAmount)>0);
+      summary.textContent="نهاية الفترة: "+data.window.periodKey+" الساعة 8 مساءً | العدد: "+data.eligibleCount+" | إجمالي المعاينة: "+data.totalProposed+" د.أ";
+      for(const type of ["PRODUCER","MIXED"]){
+        const group=rows.filter(r=>r.classification===type);
+        if(!group.length)continue;
+        target.append(make("h4",groupLabels[type]+" ("+group.length+")"));
+        for(const r of group){
+          const card=document.createElement("div");card.style.cssText="border:1px solid #8796a544;border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px";
+          const body=document.createElement("div");
+          body.append(make("strong",r.name+" — "+r.proposedAmount+" د.أ"),make("div",r.phone+" | "+(r.payoutIdentifier||"الكليك غير مسجل")),make("small","الرصيد: "+r.currentBalance+" | التحفظ المحسوب: "+r.policyReserve+" | المتبقي بعد التحويل المقترح: "+r.proposedAvailableBalance));
+          const b=make("button","نسخ البيانات");b.type="button";b.className="btn btn-soft";b.addEventListener("click",()=>copy(previewText(r)));card.append(body,b);target.append(card);
+        }
+      }
+      if(!rows.length)target.append(make("p","لا توجد مستحقات مقترحة في هذه الفترة."));
+      $("autoPayoutCopy").disabled=!rows.length;
+    }catch(e){summary.textContent=e.message||"تعذر التحميل"}finally{button.disabled=false}
+  });
+  $("autoPayoutCopy").addEventListener("click",()=>copy("معاينة غير معتمدة — لا تحول بناءً عليها\n"+rows.map(r=>groupLabels[r.classification]+" | "+line(r)).join("\n")));
+})();
+</script>
 </body>
 </html>
