@@ -1,6 +1,7 @@
 (()=>{
  'use strict';
- const captainPage=!!document.getElementById('appScreen');
+ // Both portals have appScreen; only the captain portal has a home view panel.
+ const captainPage=!!document.querySelector('#appScreen [data-view-panel="home"]');
  const token=()=>captainPage?localStorage.getItem('abshir_captain_token'):
  new URLSearchParams(location.search).get('delegated')==='1'?sessionStorage.getItem('abshir_delegated_admin_token'):localStorage.getItem('abshir_accountant_token');
  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
