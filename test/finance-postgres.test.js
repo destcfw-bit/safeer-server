@@ -10,7 +10,7 @@ test('monthly finance PostgreSQL integration (explicit isolated test database on
  assert.ok(['127.0.0.1','localhost','[::1]'].includes(parsed.hostname),'Only local isolated test PostgreSQL is permitted');
  const schema='finance_test_'+randomUUID().replaceAll('-','');
  const admin=new pg.Client({connectionString:testUrl});await admin.connect();await admin.query('CREATE SCHEMA '+schema);
- parsed.searchParams.set('options','-csearch_path='+schema+',public');
+ parsed.searchParams.set('options','-csearch_path='+schema+',public -c timezone=UTC');
  process.env.DATABASE_URL=parsed.toString();process.env.PGSSL='disable';
  const dir=new URL('../',import.meta.url),imp=p=>import(new URL(p,dir));
  const {db,initDb}=await imp('db.js');const {initAdminWithdrawalsSchema}=await imp('admin-withdrawals.js');
