@@ -26,7 +26,7 @@ export function calculatePayout(row,policy={}){
   if(!Number.isSafeInteger(production)||production<0||!Number.isSafeInteger(consumption)||consumption<0)throw new Error("invalid_activity");
   const classification=production>0?(consumption>0?"MIXED":"PRODUCER"):(consumption>0?"CONSUMER":"NO_ACTIVITY");
   const total=toMills(row.current_balance),cutoff=toMills(row.cutoff_balance),eligible=Math.max(0,Math.min(total,cutoff));
-  const reserve=classification==="PRODUCER"?Math.min(reserveMills,eligible):classification==="MIXED"?Math.ceil(eligible*bps/10000):eligible;
+  const reserve=classification==="PRODUCER"?Math.min(reserveMills,eligible):classification==="MIXED"?Number((BigInt(eligible)*BigInt(bps)+9999n)/10000n):eligible;
   const potential=eligible-reserve;
   const blocked=row.status!=="active"?"inactive":row.legacy_pending===true?"legacy_pending":row.accumulate===true?"accumulate":classification==="CONSUMER"||classification==="NO_ACTIVITY"?"not_eligible":potential<minimum?"below_minimum":null;
   const due=blocked?0:potential;

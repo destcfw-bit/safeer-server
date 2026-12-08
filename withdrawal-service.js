@@ -37,6 +37,7 @@ async function info(client,id){
 }
 export async function captainWithdrawalData(id){await ensureWithdrawalTables();return { ...(await info(db,id)),requests:(await db.query('SELECT id,amount,status,created_at,reviewed_at,note,bank_name,cliq_alias FROM captain_withdrawal_requests WHERE captain_id=$1 ORDER BY id DESC LIMIT 50',[id])).rows};}
 export async function requestCaptainWithdrawal(id,amount){
+ throw Object.assign(Error('تم استبدال طلب السحب بالتحويل الأسبوعي التلقائي؛ اختر التحويل أو تراكم الرصيد'),{statusCode:410});
  await ensureWithdrawalTables();
  if(!await withdrawalEnabled())throw Error('طلبات السحب مغلقة من الإدارة');
  const c=await db.connect();

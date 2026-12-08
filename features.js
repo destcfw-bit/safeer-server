@@ -997,8 +997,8 @@ export async function convertWahaWebhookToGreen(event={}){
   }
   return {typeWebhook:p?.fromMe?'outgoingMessageReceived':'incomingMessageReceived',idMessage:id,senderData:{chatId,sender,senderName,chatName:w.groupName||''},messageData,timestamp:ts,_abshirProvider:'WAHA',_abshirSenderLid:senderLid,_waha:event};
 }
-async function findCaptainByPhone(phone){const p=normPhone(phone);if(!p)return null;const r=await db.query(`SELECT c.*,COALESCE(SUM(le.amount),0)::numeric(12,3) balance FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id WHERE regexp_replace(c.phone,'[^0-9]','','g') LIKE $1 GROUP BY c.id LIMIT 1`,[`%${p}`]);return r.rows[0]||null}
-async function captainById(id){const r=await db.query(`SELECT c.*,COALESCE(SUM(le.amount),0)::numeric(12,3) balance FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id WHERE c.id=$1 GROUP BY c.id`,[id]);return r.rows[0]||null}
+async function findCaptainByPhone(phone){const p=normPhone(phone);if(!p)return null;const r=await db.query(`SELECT c.*,COALESCE(SUM(le.amount),0)::numeric(12,3) balance,(COALESCE(SUM(le.amount),0)-(SELECT COALESCE(SUM(i.amount),0) FROM automatic_payout_items i WHERE i.captain_id=c.id AND i.status='reserved'))::numeric(12,3) available_balance FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id WHERE regexp_replace(c.phone,'[^0-9]','','g') LIKE $1 GROUP BY c.id LIMIT 1`,[`%${p}`]);return r.rows[0]||null}
+async function captainById(id){const r=await db.query(`SELECT c.*,COALESCE(SUM(le.amount),0)::numeric(12,3) balance,(COALESCE(SUM(le.amount),0)-(SELECT COALESCE(SUM(i.amount),0) FROM automatic_payout_items i WHERE i.captain_id=c.id AND i.status='reserved'))::numeric(12,3) available_balance FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id WHERE c.id=$1 GROUP BY c.id`,[id]);return r.rows[0]||null}
 
 async function ensureGreenSecret(userId=null){let s=await getSetting("green_webhook_secret","");if(!s){s=randomUUID().replace(/-/g,"")+randomUUID().replace(/-/g,"");await putSetting("green_webhook_secret",s,userId)}return String(s)}
 function normalizeGreenApiUrl(value){
@@ -2998,7 +2998,7 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
       ||String(quoted.textMessageData?.textMessage||quoted.textMessage||quoted.extendedTextMessageData?.text||'');
     const components=detectComponents(requestText,{north:true});
     const storedReply=await eventById(id);
-    const policy=storedReply?.raw_payload?._abshirReplyBalanceBlocked||northReplyBalancePolicy(md,captain.balance,components);
+    const policy=storedReply?.raw_payload?._abshirReplyBalanceBlocked||northReplyBalancePolicy(md,captain.available_balance??captain.balance,components);
     if(policy.blocked){
       // Persist rejection before I/O, so deletion failure or a later recharge cannot
       // allow a delayed thumbs-up to charge this rejected reply.
@@ -3032,7 +3032,7 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
   // Disabled accounts keep the previous delete-only protection.
   const captainStatus=String(captain.status||"").toLowerCase();
   const replyTargetForPolicy=targetId(md);
-  const lowBalanceReply=lowBalanceReplyPolicy(md,captain.balance);
+  const lowBalanceReply=lowBalanceReplyPolicy(md,captain.available_balance??captain.balance);
   const disabled=captainStatus==="disabled";
   if(!comparisonMode&&!repairMode&&(lowBalanceReply||disabled)){
     const reason=disabled?"account_disabled":"low_balance_reply";
@@ -3234,96 +3234,9 @@ export async function rollbackFloorChargesForDate(targetDate="2026-08-27",create
 }
 
 export async function applyThursdayFixedDeduction(now=new Date(),createdBy=null){
-  if(await parallelComparisonEnabled())return {ok:true,skipped:true,comparisonMode:true,reason:"parallel_comparison_financial_isolation"};
-  const cleanStart=await getCleanStartState();
-  if(cleanStart.status!=="COMPLETED"||cleanStart.automaticStatus!=="LIVE")return {ok:true,skipped:true,reason:"clean_start_not_live"};
-  const target=scheduledFloorWeek(now);
-  if(!target)return {ok:true,skipped:true,reason:"outside_thursday_midnight_or_catchup"};
-
-  const {start,end,scheduledAt,catchup}=target;
-  const lockClient=await db.connect();
-  let locked=false;
-  try{
-    const lockKey=`abshir_weekly_floor_thursday_00:${end}`;
-    const lk=await lockClient.query(`SELECT pg_try_advisory_lock(hashtext($1)) AS locked`,[lockKey]);
-    if(!lk.rows[0]?.locked)return {ok:true,skipped:true,reason:"scheduler_already_running",weekEnd:end};
-    locked=true;
-
-    const repair=await db.query(`SELECT id FROM whatsapp_repair_runs WHERE status IN ('QUEUING','RUNNING') ORDER BY id DESC LIMIT 1`);
-    if(repair.rowCount)return {ok:true,skipped:true,reason:"repair_running",weekEnd:end};
-
-    const weekStartAt=new Date(`${start}T00:00:00+03:00`);
-    const resetAt=cleanStart.resetAt?new Date(cleanStart.resetAt):weekStartAt;
-    const startAt=new Date(Math.max(weekStartAt.getTime(),Number.isFinite(resetAt.getTime())?resetAt.getTime():weekStartAt.getTime())).toISOString();
-    const endExclusive=new Date(new Date(`${end}T00:00:00+03:00`).getTime()+24*60*60*1000).toISOString();
-
-    // SAFEER: charge only captains with actual non-reversed consumption this week.
-    const caps=await db.query(`
-      SELECT c.id,c.name FROM captains c
-      WHERE c.status<>'disabled' AND EXISTS (
-        SELECT 1 FROM ledger_entries le
-        WHERE le.captain_id=c.id AND le.reversed_at IS NULL
-          AND le.entry_type='CONSUMPTION'
-          AND COALESCE(le.reference_type,'')<>'green_partial'
-          AND le.amount<>0
-          AND le.created_at >= $1::timestamptz
-          AND le.created_at < $2::timestamptz
-      )
-    `,[startAt,endExclusive]);
-
-    let applied=0,duplicates=0,duplicateRepairs=0,failed=0;const errors=[];
-    for(const c of caps.rows){
-      try{
-        // Guard 1: any active floor for this captain/week means do not charge again.
-        const existing=await db.query(`
-          SELECT id FROM ledger_entries
-           WHERE captain_id=$1
-             AND entry_type='WEEKLY_DEDUCTION'
-             AND reversed_at IS NULL
-             AND COALESCE(metadata->>'type','')='WEEKLY_FLOOR'
-             AND (
-               COALESCE(metadata->>'weekEnd','')=$2::text
-               OR (COALESCE(metadata->>'weekEnd','')='' AND created_at >= $3::timestamptz AND created_at < $4::timestamptz)
-             )
-           ORDER BY id
-        `,[c.id,end,startAt,endExclusive]);
-        if(existing.rowCount){
-          // If legacy/race history already contains more than one active floor, keep the
-          // oldest valid one and reverse every extra entry. This is the weekly duplicate audit.
-          if(existing.rowCount>1){
-            for(const extra of existing.rows.slice(1)){
-              try{
-                await reverseLedgerEntry({entryId:extra.id,createdBy:createdBy||null,reason:`إصلاح تلقائي: أرضية مكررة للأسبوع ${end}`});
-                duplicateRepairs++;
-              }catch(err){if(err?.message!=="entry_already_reversed")errors.push(`duplicate #${extra.id}: ${err?.message||err}`)}
-            }
-            await syncCaptainBalanceState(c.id).catch(()=>null);
-          }
-          duplicates++;
-          continue;
-        }
-
-        // Guard 2: deterministic reference + DB unique index protects concurrent/replayed ticks.
-        await createMovement({
-          captainId:c.id,kind:"weekly_deduction",amount:FLOOR,
-          referenceType:"weekly_floor_thursday_midnight",referenceId:`${end}:${c.id}:thu00:100`,
-          description:`أرضية أسبوعية 1.00 د.أ — بداية الخميس 00:00 — الأسبوع ${end}`,
-          metadata:{type:"WEEKLY_FLOOR",weekStart:start,weekEnd:end,source:"THURSDAY_MIDNIGHT_SCHEDULER",scheduledAt:scheduledAt.toISOString(),amount:FLOOR,catchup:Boolean(catchup)},
-          createdBy:createdBy||null,occurredAt:scheduledAt.toISOString()
-        });
-        applied++;await syncCaptainBalanceState(c.id).catch(()=>null);
-      }catch(e){
-        if(e?.message==="duplicate_movement"){duplicates++;continue}
-        failed++;errors.push(`${c.name}: ${e?.message||e}`);
-      }
-    }
-    const details={weekStart:start,weekEnd:end,scheduledAt:scheduledAt.toISOString(),catchup:Boolean(catchup),eligible:caps.rowCount,applied,duplicates,duplicateRepairs,failed,amount:FLOOR,errors};
-    await audit(createdBy||null,"weekly.floor.thursday_midnight","system",end,details);
-    return {ok:failed===0,...details};
-  }finally{
-    if(locked){try{await lockClient.query(`SELECT pg_advisory_unlock(hashtext($1))`,[`abshir_weekly_floor_thursday_00:${target.end}`])}catch{}}
-    lockClient.release();
-  }
+  // Compatibility only: the new atomic cycle owns floor deductions.
+  if(await parallelComparisonEnabled())return {ok:true,skipped:true,reason:"parallel_comparison_financial_isolation"};
+  return {ok:true,skipped:true,reason:"automatic_payout_cycle_owns_floor"};
 }
 
 export function startThursdayFixedDeductionScheduler(){

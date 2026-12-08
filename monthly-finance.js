@@ -43,7 +43,7 @@ const LEDGER=`WITH raw AS (SELECT p FROM ${source('ledger_entries')} l), entries
  WHEN COALESCE(o.type,e.type) IN ('WITHDRAWAL','FRIDAY_SETTLEMENT') THEN 'payout'
  ELSE 'unclassified' END category
  FROM entries e LEFT JOIN entries o ON o.id=e.reversed_id
-), period AS (SELECT * FROM classified WHERE at >= $1::date AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')`;
+), period AS (SELECT * FROM classified WHERE at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')`;
 const nsum=expr=>`COALESCE(SUM(${expr}),0)::numeric(20,3)::text`;
 async function ledgerReport(c,month){
  const expressions={
@@ -75,10 +75,10 @@ async function captainBalances(c,month){
  // Exactly the same SUM(amount) convention as getBalance; do NOT discard original reversed rows.
  const {rows:[x]}=await c.query(`WITH per AS (
  SELECT c.id,c.status,c.group_state,
- COALESCE(SUM(l.amount) FILTER(WHERE l.created_at < $1::date AT TIME ZONE 'Asia/Amman'),0) opening,
+ COALESCE(SUM(l.amount) FILTER(WHERE l.created_at < $1::date::timestamp AT TIME ZONE 'Asia/Amman'),0) opening,
  COALESCE(SUM(l.amount) FILTER(WHERE l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman'),0) closing,
- BOOL_OR(l.entry_type='PRODUCTION' AND l.amount>0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') produced,
- BOOL_OR(l.entry_type='CONSUMPTION' AND l.amount<0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') consumed
+ BOOL_OR(l.entry_type='PRODUCTION' AND l.amount>0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') produced,
+ BOOL_OR(l.entry_type='CONSUMPTION' AND l.amount<0 AND COALESCE(l.reference_type,'')<>'green_partial' AND (l.reversed_at IS NULL OR l.reversed_at >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND l.created_at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND l.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') consumed
  FROM captains c LEFT JOIN ledger_entries l ON l.captain_id=c.id
  WHERE c.created_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' GROUP BY c.id
  ) SELECT ${nsum('GREATEST(closing,0)')} positive,${nsum('GREATEST(-closing,0)')} negative,
@@ -100,13 +100,13 @@ async function captainBalances(c,month){
 }
 async function codeReport(c,month){
  const {rows:[x]}=await c.query(`WITH codes AS(SELECT p,(p->>'created_at')::timestamptz issued,(p->>'used_at')::timestamptz used,(p->>'amount')::numeric amount FROM ${source('recharge_codes')} s)
- SELECT COUNT(*) FILTER(WHERE issued >= $1::date AT TIME ZONE 'Asia/Amman' AND issued < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text issued_count,
- ${nsum("CASE WHEN issued >= $1::date AT TIME ZONE 'Asia/Amman' AND issued < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} issued_value,
- COUNT(*) FILTER(WHERE used >= $1::date AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text used_count,
- ${nsum("CASE WHEN used >= $1::date AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} used_value,
- COUNT(*) FILTER(WHERE issued < $1::date AT TIME ZONE 'Asia/Amman' AND used >= $1::date AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text old_used_count,
- ${nsum("CASE WHEN issued < $1::date AT TIME ZONE 'Asia/Amman' AND used >= $1::date AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} old_used_value FROM codes`,[month+'-01']);
- const byAccountant=(await c.query(`SELECT COALESCE(p->>'issued_by_portal_user_id',p->>'created_by_user_id','غير مسجل') accountant_id,CASE WHEN p->>'issued_by_portal_user_id' IS NULL THEN 'users' ELSE 'portal' END issuer_type,COUNT(*)::text count,${nsum("(p->>'amount')::numeric")} amount FROM ${source('recharge_codes')} s WHERE (p->>'created_at')::timestamptz >= $1::date AT TIME ZONE 'Asia/Amman' AND (p->>'created_at')::timestamptz < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' GROUP BY 1,2 ORDER BY 2,1`,[month+'-01'])).rows;
+ SELECT COUNT(*) FILTER(WHERE issued >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND issued < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text issued_count,
+ ${nsum("CASE WHEN issued >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND issued < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} issued_value,
+ COUNT(*) FILTER(WHERE used >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text used_count,
+ ${nsum("CASE WHEN used >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} used_value,
+ COUNT(*) FILTER(WHERE issued < $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman')::text old_used_count,
+ ${nsum("CASE WHEN issued < $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND used < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} old_used_value FROM codes`,[month+'-01']);
+ const byAccountant=(await c.query(`SELECT COALESCE(p->>'issued_by_portal_user_id',p->>'created_by_user_id','غير مسجل') accountant_id,CASE WHEN p->>'issued_by_portal_user_id' IS NULL THEN 'users' ELSE 'portal' END issuer_type,COUNT(*)::text count,${nsum("(p->>'amount')::numeric")} amount FROM ${source('recharge_codes')} s WHERE (p->>'created_at')::timestamptz >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND (p->>'created_at')::timestamptz < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' GROUP BY 1,2 ORDER BY 2,1`,[month+'-01'])).rows;
  // Reconstruct unused balances at the boundary from issuance, usage and observed cancellation dates.
  const {rows:[remaining]}=await c.query(`WITH codes AS(
  SELECT p,(p->>'amount')::numeric amount,(p->>'created_at')::timestamptz issued,(p->>'used_at')::timestamptz used,
@@ -114,24 +114,24 @@ async function codeReport(c,month){
  FROM ${source('recharge_codes')} s WHERE (p->>'created_at')::timestamptz < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman'
  ), available AS(SELECT *, (used IS NULL OR used >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND (cancelled IS NULL OR cancelled >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND (p->>'status'<>'cancelled' OR cancelled IS NOT NULL) usable FROM codes)
  SELECT COUNT(*) FILTER(WHERE usable)::text unused_count,${nsum('CASE WHEN usable THEN amount ELSE 0 END')} unused_value,
- ${nsum("CASE WHEN usable AND issued < $1::date AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} codes_carry,
+ ${nsum("CASE WHEN usable AND issued < $1::date::timestamp AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} codes_carry,
  COUNT(*) FILTER(WHERE p->>'status'='cancelled' AND cancelled IS NULL)::text missing_cancellation_dates FROM available`,[month+'-01']);
  if(month===ammanMonth()||remaining.missing_cancellation_dates==='0')Object.assign(x,{unused_count:remaining.unused_count,unused_value:remaining.unused_value,codes_carry:remaining.codes_carry,valid_codes:remaining.unused_value});
- const installed=(await c.query("SELECT installed_at <= $1::date AT TIME ZONE 'Asia/Amman' complete FROM finance_meta",[month+'-01'])).rows[0].complete;
- if(installed){const {rows:[a]}=await c.query(`WITH cancelled AS(SELECT DISTINCT ON(source_id) source_id,(new_payload->>'amount')::numeric amount FROM finance_source_events WHERE source_table='recharge_codes' AND new_payload->>'status'='cancelled' AND old_payload->>'status' IS DISTINCT FROM 'cancelled' AND operation='UPDATE' AND observed_at >= $1::date AT TIME ZONE 'Asia/Amman' AND observed_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' ORDER BY source_id,observed_at) SELECT COUNT(*)::text cancelled_count,${nsum('amount')} cancelled_value FROM cancelled`,[month+'-01']);Object.assign(x,a);}
+ const installed=(await c.query("SELECT installed_at <= $1::date::timestamp AT TIME ZONE 'Asia/Amman' complete FROM finance_meta",[month+'-01'])).rows[0].complete;
+ if(installed){const {rows:[a]}=await c.query(`WITH cancelled AS(SELECT DISTINCT ON(source_id) source_id,(new_payload->>'amount')::numeric amount FROM finance_source_events WHERE source_table='recharge_codes' AND new_payload->>'status'='cancelled' AND old_payload->>'status' IS DISTINCT FROM 'cancelled' AND operation='UPDATE' AND observed_at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND observed_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' ORDER BY source_id,observed_at) SELECT COUNT(*)::text cancelled_count,${nsum('amount')} cancelled_value FROM cancelled`,[month+'-01']);Object.assign(x,a);}
  return {x,byAccountant};
 }
 async function transferReport(c,month){
  const {rows:[x]}=await c.query(`WITH requests AS(SELECT p,(p->>'amount')::numeric amount,(p->>'created_at')::timestamptz at,(p->>'reviewed_at')::timestamptz reviewed FROM ${source('recharge_requests')} s)
- SELECT ${nsum("CASE WHEN at >= $1::date AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} incoming,
- ${nsum("CASE WHEN p->>'status'='approved' AND reviewed >= $1::date AT TIME ZONE 'Asia/Amman' AND reviewed < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} confirmed,
- ${nsum("CASE WHEN (p->>'status'='pending' OR reviewed >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND at >= $1::date AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} pending,
- ${nsum("CASE WHEN p->>'status'='rejected' AND reviewed >= $1::date AT TIME ZONE 'Asia/Amman' AND reviewed < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} rejected FROM requests`,[month+'-01']);
+ SELECT ${nsum("CASE WHEN at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} incoming,
+ ${nsum("CASE WHEN p->>'status'='approved' AND reviewed >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND reviewed < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} confirmed,
+ ${nsum("CASE WHEN (p->>'status'='pending' OR reviewed >= ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman') AND at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} pending,
+ ${nsum("CASE WHEN p->>'status'='rejected' AND reviewed >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND reviewed < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} rejected FROM requests`,[month+'-01']);
  return x;
 }
 async function withdrawalReport(c,month){
  if(!await exists(c,'captain_withdrawal_requests'))return {};
- const val=(status,date='created_at')=>`CASE WHEN p->>'status' IN (${status.map(s=>"'"+s+"'").join(',')}) AND (p->>'${date}')::timestamptz >= $1::date AT TIME ZONE 'Asia/Amman' AND (p->>'${date}')::timestamptz < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN (p->>'amount')::numeric ELSE 0 END`;
+ const val=(status,date='created_at')=>`CASE WHEN p->>'status' IN (${status.map(s=>"'"+s+"'").join(',')}) AND (p->>'${date}')::timestamptz >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND (p->>'${date}')::timestamptz < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN (p->>'amount')::numeric ELSE 0 END`;
  const {rows:[x]}=await c.query(`SELECT ${nsum(val(['pending','approved','transferred','rejected','kept','cancelled']))} withdrawals,
  ${nsum(val(['approved','transferred'],'reviewed_at'))} approved,${nsum(val(['transferred'],'reviewed_at'))} paid,
  ${nsum(val(['pending','approved']))} withdrawal_pending,${nsum(val(['rejected'],'reviewed_at'))} withdrawal_rejected,
@@ -142,7 +142,7 @@ async function confirmedPayouts(c,month){
  const sources=[`SELECT COALESCE('ledger:'||(p->>'friday_debit_entry_id'),'settlement:'||(p->>'id')) event_key,COALESCE(NULLIF(p->>'amount_due','')::numeric,(p->>'net')::numeric) amount,(p->>'transferred_at')::timestamptz paid_at FROM ${source('weekly_settlement_items')} s WHERE p->>'status'='transferred'`];
  if(withdrawals)sources.push(`SELECT COALESCE('ledger:'||(p->>'ledger_entry_id'),'withdrawal:'||(p->>'id')) event_key,(p->>'amount')::numeric amount,(p->>'reviewed_at')::timestamptz paid_at FROM ${source('captain_withdrawal_requests')} s WHERE p->>'status'='transferred'`);
  const {rows:[r]}=await c.query(`WITH raw AS(${sources.join(' UNION ALL ')}),dedup AS(SELECT event_key,MAX(amount) amount,MAX(paid_at) paid_at,COUNT(DISTINCT amount)>1 OR COUNT(DISTINCT paid_at)>1 conflict FROM raw GROUP BY event_key)
- SELECT ${nsum("CASE WHEN paid_at >= $1::date AT TIME ZONE 'Asia/Amman' AND paid_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN GREATEST(amount,0) ELSE 0 END")} paid,
+ SELECT ${nsum("CASE WHEN paid_at >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND paid_at < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN GREATEST(amount,0) ELSE 0 END")} paid,
  COUNT(*) FILTER(WHERE (paid_at IS NULL AND amount>0) OR conflict)::text missing FROM dedup`,[month+'-01']);
  return r.missing==='0'&&withdrawals?r.paid:null;
 }
@@ -166,9 +166,9 @@ async function legacyExpenses(c,month){
  if(!await exists(c,'admin_withdrawals'))return {expense:null,paid:null};
  const {rows:[r]}=await c.query(`WITH amounts AS(SELECT (p->>'amount')::numeric amount,p->>'category' category,(p->>'expense_date')::date date,(p->>'voided_at')::timestamptz voided FROM ${source('admin_withdrawals')} s)
  SELECT ${nsum("CASE WHEN category<>'owner' AND date >= $1::date AND date < $1::date+interval '1 month' THEN amount ELSE 0 END") } gross,
- ${nsum("CASE WHEN category<>'owner' AND voided >= $1::date AT TIME ZONE 'Asia/Amman' AND voided < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} reversed,
+ ${nsum("CASE WHEN category<>'owner' AND voided >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND voided < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} reversed,
  ${nsum("CASE WHEN date >= $1::date AND date < $1::date+interval '1 month' THEN amount ELSE 0 END")} paid_gross,
- ${nsum("CASE WHEN voided >= $1::date AT TIME ZONE 'Asia/Amman' AND voided < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} paid_reversed FROM amounts`,[month+'-01']);
+ ${nsum("CASE WHEN voided >= $1::date::timestamp AT TIME ZONE 'Asia/Amman' AND voided < ($1::date+interval '1 month') AT TIME ZONE 'Asia/Amman' THEN amount ELSE 0 END")} paid_reversed FROM amounts`,[month+'-01']);
  return {expense:difference(r.gross,r.reversed),paid:difference(r.paid_gross,r.paid_reversed)};
 }
 export async function buildMonthlyReport(c,month){

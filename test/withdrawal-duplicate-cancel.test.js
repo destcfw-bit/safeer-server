@@ -27,8 +27,8 @@ test('request holds its original classification; older requests use request week
 });
 
 test('request avoids immediate duplicate entries and shows protected-funds detail',()=>{
- assert.match(src,/created_at > NOW\(\)-INTERVAL '90 seconds'/);
- assert.match(src,/if\(duplicate\.rowCount\)throw Error/);
+ assert.match(src,/تم استبدال طلب السحب بالتحويل الأسبوعي التلقائي/);
+ assert.match(src,/created_at >= \$2::timestamptz/);
  assert.match(src,/المطلوب/);
  assert.match(src,/المتاح حاليًا/);
  assert.match(src,/الرصيد المحمي/);
