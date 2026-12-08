@@ -1,3 +1,4 @@
+import {moderateSilentChat,isVerifiedOrdinaryMember} from "./chat-moderation.js";
 import { notifyInventoryMovement } from "./push-notifications.js";
 import { randomUUID } from "node:crypto";
 import {
@@ -2583,17 +2584,6 @@ function componentReviewReason(text){
 }
 
 
-function groupModerationKind(payload,md){
-  const type=String(md.typeMessage||"");
-  if(!/^(textMessage|extendedTextMessage|stickerMessage|videoMessage)$/i.test(type))return "";
-  const raw=String(payload?._dropcode?.message?.type||type).toLowerCase();
-  const mime=String(md?.fileMessageData?.mimeType||payload?._dropcode?.message?.media?.mimetype||"").toLowerCase();
-  if(raw==="stickermessage"||raw==="sticker")return "ستيكر";
-  if(raw==="videomessage"||raw==="video"||mime.startsWith("video/"))return "فيديو";
-  const text=msgText(md);
-  if(text&&/[\p{Extended_Pictographic}\p{Regional_Indicator}\u20e3]/u.test(text)&&!text.replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\uFE0E\u200D\u20E3\s]/gu,"").replace(/[0-9#*](?=\u20E3)/gu,""))return "إيموجيات";
-  return "";
-}
 async function verifiedModerationMember(payload,group,sender){
   try{
     let rows;
@@ -2615,15 +2605,7 @@ async function verifiedModerationMember(payload,group,sender){
       rows=raw?.participants;
     }
     if(!Array.isArray(rows))return false;
-    const ids=[payload?._dropcode?.sender?.jid,payload?._dropcode?.sender?.phoneJid,payload?.senderData?.sender].filter(Boolean).map(String);
-    const matches=rows.filter(p=>[p.id,p.jid,p.participant,p.phoneJid,p.phoneNumber,p.pn].filter(Boolean).some(v=>{
-      const jid=String(v);
-      return ids.includes(jid)||(!/@lid/i.test(jid)&&/^\d+(?:@(?:c\.us|s\.whatsapp\.net))?$/.test(jid)&&normPhone(jid)===sender);
-    }));
-    if(matches.length!==1)return false;
-    const p=matches[0];
-    if(p.admin||p.isAdmin||p.isSuperAdmin||p.isSuperadmin||/admin|owner/i.test(String(p.role||"")))return false;
-    return (Object.prototype.hasOwnProperty.call(p,"admin")&&(p.admin===null||p.admin===false||p.admin===""))||p.isAdmin===false||p.role==="member";
+    return isVerifiedOrdinaryMember(rows,{sender,identities:[payload?._dropcode?.sender?.jid,payload?._dropcode?.sender?.phoneJid,payload?.senderData?.sender]});
   }catch(e){console.warn("Moderation role verification unavailable",e?.message);return false}
 }
 
@@ -2738,33 +2720,27 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
   // blocked replies must still remain ineligible for commissions.
   const captainMessageProtected=Boolean(captain?.protect_from_group_removal);
 
-  // Live moderation is non-financial and fails open if membership cannot be verified.
-  const moderationKind=groupModerationKind(payload,md);
-  if(moderationKind&&!comparisonMode&&!repairMode&&!safeRecovery&&!payload._abshirHistoryRecovery){
-    if(captainMessageProtected||!await verifiedModerationMember(payload,group,sender)){
-      await setEventStatus(id,"ignored","فلترة القروب: مشرف أو تعذر تأكيد الصلاحيات");
-      return {ignored:true,reason:"moderation_role_exempt_or_unknown"};
-    }
-    const prior=await eventById(id);
-    const saved=prior?.raw_payload?._groupModeration||{};
-    if(!saved.deleted){
-      if(payload._abshirProvider==="DROPCODE_CONNECT")await deleteNorthPolicyReply(payload);
-      else await greenDeletePolicyMessage(group,id,{reason:"group_moderation",captainId:captain?.id||null});
-      saved.deleted=true;
-      await db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_groupModeration',$2::jsonb) WHERE id_message=$1",[id,JSON.stringify(saved)]);
-    }
-    if(!saved.warned){
-      const mention=/^7[789]\d{7}$/.test(sender)?"@962"+sender:"العضو";
-      const warning="⚠️ *تنبيه مخالفة* — "+mention+"\nتم حذف رسالتك ("+moderationKind+") لمخالفة قوانين القروب.\n🚫 يمنع إرسال الستكرات والفيديوهات والإيموجيات العشوائية.\nيرجى الالتزام بالرسائل المتعلقة بالعمل فقط.\n⚠️ في حال تكرار المخالفة، قد يتم تطبيق غرامات مستقبلًا.\n*إدارة القروب*";
-      if(payload._abshirProvider==="DROPCODE_CONNECT")await northPolicyApi(payload,"/api/sendText","POST",{chatId:group,text:warning,mentions:[payload?._dropcode?.sender?.jid||"962"+sender+"@s.whatsapp.net"]});
-      else if(await whatsappProvider()==="waha"){const w=await wahaSettingsRaw();await wahaRaw("/api/sendText","POST",{session:w.session,chatId:group,text:warning,mentions:["962"+sender+"@c.us"]})}
-      else await greenSend(group,warning);
-      saved.warned=true;
-      await db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_groupModeration',$2::jsonb) WHERE id_message=$1",[id,JSON.stringify(saved)]);
-    }
-    await setEventStatus(id,"ignored","مخالفة القروب: "+moderationKind+" — حذف وتحذير فقط");
-    return {moderated:true,deleted:true,warningSent:true};
+  // Silent side-chat moderation: live messages only; no warning, fine or removal.
+  const chatModeration=await moderateSilentChat({
+    payload,md,group,id,protectedMember:captainMessageProtected,
+    comparisonMode,repairMode,safeRecovery,force,
+    isAuthorized:async()=>Boolean(await cancellationAuthorized(sender)),
+    isOrdinaryMember:()=>verifiedModerationMember(payload,group,sender),
+    loadState:async()=>(await eventById(id))?.raw_payload?._groupModeration||{},
+    saveState:saved=>db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_groupModeration',$2::jsonb) WHERE id_message=$1",[id,JSON.stringify(saved)]),
+    deleteMessage:()=>payload._abshirProvider==="DROPCODE_CONNECT"
+      ?deleteNorthPolicyReply(payload)
+      :greenDeletePolicyMessage(group,id,{reason:"silent_side_chat",captainId:captain?.id||null})
+  });
+  if(chatModeration.handled){
+    await setEventStatus(id,"ignored",chatModeration.deleted
+      ?"فلترة القروب: "+chatModeration.kind+" — حذف صامت بدون تنبيه أو غرامة"
+      :"فلترة القروب: مشرف أو تعذر تأكيد الصلاحيات — بدون حذف");
+    return chatModeration;
   }
+  // End silent side-chat moderation.
+
+
 
   // Authorized accountant/admin accounts may not have a captain wallet.
   // Allow only 🚫 and numbered corrections to proceed without one.
