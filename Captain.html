@@ -3606,6 +3606,6 @@ async function refresh(){try{await call('/api/notifications/balance-check').catc
 if(new URLSearchParams(location.search).get('view')==='statement'){window.addEventListener('load',()=>setTimeout(()=>document.querySelector('[data-view="statement"]')?.click(),500));}
 button.addEventListener('click',()=>{panel.style.display='block';refresh()});document.getElementById('captainInboxClose').addEventListener('click',()=>panel.style.display='none');document.addEventListener('keydown',e=>{if(e.key==='Escape')panel.style.display='none'});setInterval(()=>{if(!document.hidden&&localStorage.getItem(tokenKey))refresh()},60000);setTimeout(refresh,3000);
 })();</script>
-<script src="/payout-ui.js?v=20261208-reservations" defer></script>
+<script src="/payout-ui.js?v=20261208-portal-routing" defer></script>
 </body>
 </html>
