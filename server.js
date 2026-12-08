@@ -1,3 +1,4 @@
+import {registerAutomaticPayoutPreview} from "./automatic-payouts.js";
 import {initMonthlyFinance,registerMonthlyFinance,startFinanceScheduler} from "./monthly-finance.js";
 import {registerPushRoutes} from "./push-notifications.js";
 import {registerBalanceImportRoutes} from "./balance-transfer.js";
@@ -102,6 +103,7 @@ function requireRoles(...roles) {
 
 registerBalanceImportRoutes(app,requireRoles);
 registerAdminWithdrawalsRoutes(app,{db,requireRoles});
+registerAutomaticPayoutPreview(app,{db,requireRoles});
 registerMonthlyFinance(app,{db,requireRoles});
 registerFloorDeductionReport(app,{db,requireRoles});
 registerPushRoutes(app,{db,requireRoles});
