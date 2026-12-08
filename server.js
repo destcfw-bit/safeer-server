@@ -1,3 +1,6 @@
+import {initAutomaticPayouts} from "./payout-service.js";
+import {registerPayoutRoutes,startPayoutScheduler} from "./payout-routes.js";
+import {ensureWithdrawalTables} from "./withdrawal-service.js";
 import {registerAutomaticPayoutPreview} from "./automatic-payouts.js";
 import {initMonthlyFinance,registerMonthlyFinance,startFinanceScheduler} from "./monthly-finance.js";
 import {registerPushRoutes} from "./push-notifications.js";
@@ -104,6 +107,7 @@ function requireRoles(...roles) {
 registerBalanceImportRoutes(app,requireRoles);
 registerAdminWithdrawalsRoutes(app,{db,requireRoles});
 registerAutomaticPayoutPreview(app,{db,requireRoles});
+registerPayoutRoutes(app,{db,requireRoles});
 registerMonthlyFinance(app,{db,requireRoles});
 registerFloorDeductionReport(app,{db,requireRoles});
 registerPushRoutes(app,{db,requireRoles});
@@ -1093,9 +1097,8 @@ app.post("/recharge/requests/:id/review", {preHandler:[requireRoles("admin","acc
 
 
 app.post("/settlements/build", {preHandler:[requireRoles("admin","accountant")]}, async (request, reply) => {
-  const {weekStart,weekEnd} = request.body || {};
-  const settlement = await buildWeeklySettlement({weekStart,weekEnd,userId:request.user.sub});
-  return reply.code(201).send({ok:true,settlement});
+  return reply.code(410).send({ok:false,error:"automatic_payouts_replaced_settlements"});
+
 });
 
 app.get("/settlements", {preHandler:[requireRoles("admin","accountant")]}, async () => {
@@ -1168,6 +1171,7 @@ app.post("/admin/safeer-half-floor-refund/apply",{preHandler:[requireRoles("admi
 app.setErrorHandler((error, request, reply) => {
   request.log.error(error);
   if (error?.statusCode) return reply.code(error.statusCode).send({ok:false,error:error.message});
+  if (error?.message === "automatic_payout_funds_reserved") return reply.code(409).send({ok:false,error:"المبلغ محجوز للتحويل؛ الرصيد المتاح لا يكفي"});
   if (error?.code === "23505") return reply.code(409).send({ok:false,error:"duplicate"});
   return reply.code(500).send({ok:false,error:"internal_error"});
 });
@@ -1210,6 +1214,8 @@ async function initializeBackground(){
       startupStage="POSTGRES_INIT";
       await initDb();
       await initAdminWithdrawalsSchema(db);
+      await ensureWithdrawalTables();
+      await initAutomaticPayouts(db);
       await initMonthlyFinance(db);
       if(await isCleanSlateResetRequired()){
         startupStage="CLEAN_SLATE_QUEUE_LOCK";
@@ -1230,12 +1236,20 @@ async function initializeBackground(){
 
       if(!schedulersStarted){
         startStorageCleanupScheduler();
-        startThursdayFixedDeductionScheduler();
+        // Floor scheduling belongs to the atomic payout cycle at Thursday 20:00.
         schedulersStarted=true;
       }
 
       // Important: login, Excel import, balances and normal PostgreSQL accounting are now usable.
       systemReady=true;
+      startPayoutScheduler(db,{policy:{floorAmount:1,floorConsumersOnly:true},log:app.log,ready:async()=>{
+        if(!(systemReady))return false;
+        const live=await getCleanStartState();
+        if(live.status!=="COMPLETED"||live.automaticStatus!=="LIVE")return false;
+        const comparison=await db.query("SELECT value FROM system_settings WHERE key='whatsapp_parallel_comparison_v1'");
+        if(comparison.rows[0]?.value?.enabled===true)return false;
+        return !(await db.query("SELECT id FROM whatsapp_repair_runs WHERE status IN ('QUEUING','RUNNING') LIMIT 1")).rowCount;
+      }});
       startFinanceScheduler(db,app.log);
       startupStage="CORE_READY";
       app.log.info("ABSHIR PostgreSQL core is ready; login/accounting enabled");

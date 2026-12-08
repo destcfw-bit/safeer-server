@@ -1,0 +1,147 @@
+import fs from 'node:fs/promises';
+import {calculatePayout,payoutWindow} from './automatic-payouts.js';
+
+const fail=(message,statusCode=409)=>Object.assign(Error(message),{statusCode});
+const money=n=>(n/1000).toFixed(3);
+const mills=n=>Math.round(Number(n)*1000);
+export async function initAutomaticPayouts(db){
+ const c=await db.connect();
+ try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-payout-migration-v1'))");
+ await c.query(await fs.readFile(new URL('./payout-schema.sql',import.meta.url),'utf8'));await c.query('COMMIT');
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+
+export async function payoutBalances(db,id){
+ const {rows:[r]}=await db.query(`SELECT
+  (SELECT COALESCE(SUM(amount),0) FROM ledger_entries WHERE captain_id=$1)::text total,
+  (SELECT COALESCE(SUM(amount),0) FROM automatic_payout_items WHERE captain_id=$1 AND status='reserved')::text reserved`,[id]);
+ return {...r,available:money(mills(r.total)-mills(r.reserved))};
+}
+
+async function activity(c,window,captainIds){
+ return (await c.query(`SELECT c.id,c.name,c.phone,c.status,
+ COALESCE(NULLIF(c.payout_identifier,''),NULLIF(w.cliq_alias,''),'') payout_identifier,
+ COALESCE(p.mode='accumulate',FALSE) accumulate,
+ COALESCE(SUM(le.amount),0)::text current_balance,
+ COALESCE(SUM(le.amount) FILTER(WHERE le.created_at<$2::timestamptz OR (le.created_at=$2::timestamptz AND le.metadata->>'type'='WEEKLY_FLOOR') OR
+  (le.entry_type='REVERSAL' AND EXISTS(SELECT 1 FROM ledger_entries orig WHERE orig.id=le.reversed_entry_id AND orig.created_at<$2::timestamptz))),0)::text cutoff_balance,
+ COUNT(*) FILTER(WHERE le.entry_type='PRODUCTION' AND le.reversed_at IS NULL AND le.created_at>=$1::timestamptz AND le.created_at<$2::timestamptz AND COALESCE(le.reference_type,'')<>'green_partial' AND le.metadata->>'type' IN ('PASSENGER','ORDER'))::int production_count,
+ COUNT(*) FILTER(WHERE le.entry_type='CONSUMPTION' AND le.reversed_at IS NULL AND le.created_at>=$1::timestamptz AND le.created_at<$2::timestamptz AND COALESCE(le.reference_type,'')<>'green_partial' AND le.metadata->>'type' IN ('PASSENGER','ORDER'))::int consumption_count,
+ EXISTS(SELECT 1 FROM weekly_settlement_items s WHERE s.captain_id=c.id AND s.status='due') OR
+ EXISTS(SELECT 1 FROM captain_withdrawal_requests r WHERE r.captain_id=c.id AND r.status IN ('pending','approved')) legacy_pending,
+ (SELECT COALESCE(SUM(amount),0) FROM automatic_payout_items i WHERE i.captain_id=c.id AND i.status='reserved')::text reserved
+ FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id
+ LEFT JOIN captain_withdrawal_settings w ON w.captain_id=c.id
+ LEFT JOIN automatic_payout_preferences p ON p.captain_id=c.id
+ WHERE c.id=ANY($3::bigint[]) GROUP BY c.id,w.cliq_alias,p.mode ORDER BY c.id`,[window.startAt,window.cutoffAt,captainIds])).rows;
+}
+
+// A period (floor + immutable classification snapshot + reservation) is one
+// transaction. A failed captain rolls the entire period back for a clean retry.
+export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
+ const window=payoutWindow(now),c=await db.connect();
+ try{
+  await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
+  const control=(await c.query('SELECT enabled_at FROM automatic_payout_control WHERE id=1')).rows[0];
+  if(!control||new Date(window.cutoffAt)<new Date(control.enabled_at)){await c.query('COMMIT');return {ok:true,skipped:true,reason:'before_activation',window}}
+  if((await c.query('SELECT 1 FROM automatic_payout_periods WHERE period_key=$1',[window.periodKey])).rowCount){await c.query('COMMIT');return {ok:true,already:true,window}}
+  const locked=await c.query('SELECT id FROM captains ORDER BY id FOR UPDATE');
+  const rows=await activity(c,window,locked.rows.map(r=>r.id)),snapshots=[];
+  await c.query('INSERT INTO automatic_payout_periods(period_key,start_at,cutoff_at,visible_at) VALUES($1,$2,$3,$4)',[window.periodKey,window.startAt,window.cutoffAt,window.fridayAt]);
+  for(const row of rows){
+   let floor=0;
+   const eligibleFloor=row.status!=='disabled'&&(policy.floorConsumersOnly?row.consumption_count>0:row.production_count+row.consumption_count>0);
+   if(eligibleFloor){
+    const existing=await c.query(`SELECT id FROM ledger_entries WHERE captain_id=$1 AND entry_type='WEEKLY_DEDUCTION' AND reversed_at IS NULL AND metadata->>'type'='WEEKLY_FLOOR' AND
+     (metadata->>'weekEnd'=$2 OR (COALESCE(metadata->>'weekEnd','')='' AND created_at>=$3::timestamptz AND created_at<=$4::timestamptz))`,[row.id,window.periodKey,window.startAt,window.cutoffAt]);
+    if(existing.rowCount>1)throw fail('duplicate_weekly_floors_require_review');
+    if(!existing.rowCount){
+     floor=mills(policy.floorAmount??1);
+     if(!Number.isSafeInteger(floor)||floor<0)throw fail('invalid_floor_policy',400);
+     if(floor)await c.query(`INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,reference_id,description,metadata,created_at)
+      VALUES($1,$2,'WEEKLY_DEDUCTION','debit','automatic_weekly_floor',$3,'الأرضية الأسبوعية — الخميس 8 مساءً',$4::jsonb,$5)`,
+      [row.id,money(-floor),window.periodKey,JSON.stringify({type:'WEEKLY_FLOOR',weekEnd:window.periodKey,scheduledAt:window.cutoffAt}),window.cutoffAt]);
+    }
+   }
+   const r=calculatePayout({...row,current_balance:money(mills(row.current_balance)-floor-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-floor-mills(row.reserved))},policy);
+   snapshots.push({...r,floorCharged:money(floor),previousReserved:row.reserved});
+   if(mills(r.proposedAmount)>0){
+    const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier)
+     VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
+    await c.query("INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,'reserved',$3)",
+     [row.id,item.id,`تم حجز ${r.proposedAmount} د.أ للتحويل يوم الجمعة. المتاح للاستهلاك ${money(mills(row.current_balance)-floor-mills(row.reserved)-mills(r.proposedAmount))} د.أ.`]);
+   }
+  }
+  await c.query('UPDATE automatic_payout_periods SET snapshots=$2::jsonb WHERE period_key=$1',[window.periodKey,JSON.stringify(snapshots)]);
+  await c.query('COMMIT');return {ok:true,window,snapshots};
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+
+export function validateReceipt(value){
+ if(value==null||value==='')return null;
+ if(typeof value!=='string'||value.length>7*1024*1024)throw fail('receipt_too_large',400);
+ const m=/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
+ if(!m||m[2].length%4)throw fail('invalid_receipt',400);
+ const data=Buffer.from(m[2],'base64');
+ if(data.length>5*1024*1024)throw fail('receipt_too_large',400);
+ const valid=m[1]==='image/png'?data.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+ m[1]==='image/jpeg'?data[0]===255&&data[1]===216&&data[2]===255:data.toString('ascii',0,4)==='RIFF'&&data.toString('ascii',8,12)==='WEBP';
+ if(!valid)throw fail('invalid_receipt_signature',400);
+ return {mime:m[1],data};
+}
+
+export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''}={},now=new Date()){
+ if(!['transferred','cancelled','kept'].includes(action))throw fail('invalid_action',400);
+ const image=validateReceipt(receipt),c=await db.connect();
+ try{
+  await c.query('BEGIN');
+  const found=(await c.query('SELECT captain_id FROM automatic_payout_items WHERE id=$1',[id])).rows[0];
+  if(!found)throw fail('payout_not_found',404);
+  await c.query('SELECT id FROM captains WHERE id=$1 FOR UPDATE',[found.captain_id]);
+  const item=(await c.query('SELECT i.*,p.visible_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) WHERE i.id=$1 FOR UPDATE OF i',[id])).rows[0];
+  if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
+  if(item.status!=='reserved')throw fail('payout_already_reviewed');
+  if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('friday_list_not_open');
+  const balances=await payoutBalances(c,item.captain_id);
+  if(action==='transferred'&&mills(balances.total)<mills(balances.reserved))throw fail('reserved_balance_mismatch');
+  await c.query('UPDATE automatic_payout_items SET status=$2,reviewed_at=$3,reviewed_by=$4,note=$5,receipt_mime=$6,receipt_data=$7 WHERE id=$1',
+   [id,action,new Date(now),userId||null,String(note).slice(0,500),image?.mime||null,image?.data||null]);
+  if(action==='transferred'){
+   await c.query("UPDATE automatic_payout_items SET payout_identifier=COALESCE(NULLIF(payout_identifier,''),(SELECT COALESCE(NULLIF(c.payout_identifier,''),w.cliq_alias,'') FROM captains c LEFT JOIN captain_withdrawal_settings w ON w.captain_id=c.id WHERE c.id=$2)) WHERE id=$1",[id,item.captain_id]);
+   const entry=(await c.query(`INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,reference_id,description,metadata,created_by_user_id,created_at)
+    VALUES($1,-$2::numeric,'WITHDRAWAL','debit','automatic_payout',$3,'تحويل المستحقات الأسبوعية',$4::jsonb,$5,$6) RETURNING id`,
+    [item.captain_id,item.amount,String(id),JSON.stringify({type:'AUTOMATIC_PAYOUT',periodKey:String(item.period_key).slice(0,10),classification:item.classification}),userId||null,new Date(now)])).rows[0];
+   await c.query('UPDATE automatic_payout_items SET ledger_entry_id=$2 WHERE id=$1',[id,entry.id]);
+  }
+  await c.query('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES($1,$2,\'automatic_payout\',$3,$4::jsonb)',[userId||null,'payout.'+action,String(id),JSON.stringify({amount:item.amount,captainId:item.captain_id})]);
+  await c.query('INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+   [item.captain_id,id,action,action==='transferred'?`تم تحويل ${item.amount} د.أ وأرشفة الحوالة.`:`تم ${action==='kept'?'إبقاء':'إلغاء تحويل'} ${item.amount} د.أ وإتاحة المبلغ في رصيدك.`]);
+  await c.query('COMMIT');return {ok:true,status:action};
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+
+export async function setPayoutPreference(db,id,mode){
+ if(!['automatic','accumulate'].includes(mode))throw fail('invalid_payout_mode',400);
+ const c=await db.connect();try{await c.query('BEGIN');await c.query('SELECT id FROM captains WHERE id=$1 FOR UPDATE',[id]);
+ await c.query('INSERT INTO automatic_payout_preferences(captain_id,mode) VALUES($1,$2) ON CONFLICT(captain_id) DO UPDATE SET mode=EXCLUDED.mode,updated_at=NOW()',[id,mode]);
+ await c.query('COMMIT');return {ok:true,mode};}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+
+export async function listAutomaticPayouts(db,{captainId=null,now=new Date()}={}){
+ const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
+ i.receipt_data IS NOT NULL has_receipt,p.visible_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id
+ WHERE ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
+ ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now])).rows;
+ return {ok:true,rows};
+}
+
+// Recovery walks forward from activation, never back-charging old weeks.
+export async function runPayoutScheduler(db,now=new Date(),policy={}){
+ const activated=(await db.query('SELECT enabled_at FROM automatic_payout_control WHERE id=1')).rows[0]?.enabled_at;
+ if(!activated)return;
+ const latest=(await db.query('SELECT MAX(cutoff_at) at FROM automatic_payout_periods')).rows[0].at;
+ let next=latest?new Date(new Date(latest).getTime()+7*86400000):new Date(new Date(payoutWindow(activated).cutoffAt).getTime()+7*86400000);
+ let processed=0;
+ while(next<=new Date(now)&&processed<52){await reserveAutomaticPayouts(db,next,policy);next=new Date(next.getTime()+7*86400000);processed++}
+ return {processed};
+}

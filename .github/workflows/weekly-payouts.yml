@@ -1,0 +1,42 @@
+name: Weekly payout accounting
+on:
+  push:
+    branches: [main, development/weekly-reserved-payouts]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  postgres-accounting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: payout_ci
+          POSTGRES_PASSWORD: isolated_ci_only
+          POSTGRES_DB: weekly_payout_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd 'pg_isready -U payout_ci -d weekly_payout_test'
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://payout_ci:isolated_ci_only@127.0.0.1:5432/weekly_payout_test
+      PAYOUT_TEST_DATABASE_URL: postgresql://payout_ci:isolated_ci_only@127.0.0.1:5432/weekly_payout_test
+      FINANCE_TEST_DATABASE_URL: postgresql://payout_ci:isolated_ci_only@127.0.0.1:5432/weekly_finance_test
+      PGSSL: disable
+      AREEN_ENABLE_AUTOMATIONS: 'false'
+      ZARQA_ENABLE_AUTOMATIONS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Prepare isolated financial regression database
+        run: node --input-type=module -e "import pg from 'pg'; const c=new pg.Client({connectionString:process.env.DATABASE_URL});await c.connect();await c.query('CREATE DATABASE weekly_finance_test');await c.end()"
+      - name: Validate payout JavaScript syntax
+        run: node --check payout-service.js && node --check payout-routes.js && node --check payout-ui.js && node --check server.js && node --check features.js && node --check legacy.js
+      - name: Run unit, PostgreSQL, concurrency and financial regression tests
+        run: npm test

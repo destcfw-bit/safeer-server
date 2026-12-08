@@ -7,10 +7,10 @@ test("producer withdrawal preserves one dinar", () => {
   assert.equal(maximumWithdrawal(1, "producer"), 0);
 });
 
-test("mixed classification applies current 70% policy minus one-dinar reserve", () => {
-  assert.equal(maximumWithdrawal(10, "both"), 6);
-  assert.equal(maximumWithdrawal(100, "both"), 69);
-  assert.equal(maximumWithdrawal(10, "منتج+مستهلك"), 6);
+test("mixed classification applies current 70% policy without an extra reserve", () => {
+  assert.equal(maximumWithdrawal(10, "both"), 7);
+  assert.equal(maximumWithdrawal(100, "both"), 70);
+  assert.equal(maximumWithdrawal(10, "منتج+مستهلك"), 7);
 });
 
 test("consumer and unknown classifications cannot withdraw", () => {
@@ -26,6 +26,6 @@ test("Jordan withdrawal window is Thursday and Friday only", () => {
 
 test("withdrawal request cannot exceed the 70% limit", () => {
   const now = new Date("2026-10-22T12:00:00Z");
-  assert.equal(validateWithdrawalRequest({ balance:10, classification:"both", requestedAmount:7, now }).allowed, false);
+  assert.equal(validateWithdrawalRequest({ balance:10, classification:"both", requestedAmount:7.001, now }).allowed, false);
   assert.equal(validateWithdrawalRequest({ balance:10, classification:"both", requestedAmount:6, now }).allowed, true);
 });

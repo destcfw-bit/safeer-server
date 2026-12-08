@@ -1234,6 +1234,12 @@ export function makeLegacyRpc(app){
   }
 
   return async function legacyRpc(method,args=[]){
+    const payoutRetired=new Set(['startFridayGroupClosureSession','commitFridayGroupSession','ensureDirectFridaySettlement','processDirectFridayPayment','undoLastFridaySettlementBatch']);
+    if(payoutRetired.has(method)){
+      await verify(args[0],["admin","accountant"]);
+      throw Object.assign(Error('تم استبدال التسكير بالمستحقات الأسبوعية التلقائية'),{statusCode:410});
+    }
+
     const retiredCleanStartMethods=new Set([
       "applyFullMigrationStep","resetFullMigrationApply",
       "startCurrentFridayFullRebuild","startCorrectedFridayFullRebuild",

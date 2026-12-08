@@ -6,3 +6,5 @@ node_modules/
 backups/
 *.sql
 *.dump
+
+!payout-schema.sql
