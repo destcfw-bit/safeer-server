@@ -17,6 +17,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;600;700&display=swap" rel="stylesheet">
   <style>
     :root{
       --bg:#09080a;--surface:#151116;--surface2:#21171b;--line:rgba(255,255,255,.09);
@@ -1461,36 +1462,35 @@ body{overflow-x:hidden}
     <aside id="sidebar" class="sidebar">
       <div class="side-brand"><img class="brand-logo" alt="شعار السفير" src="/assets/safeer-official-logo.png"><div><b>السفير</b><span>نظام المحاسب</span></div></div>
       <nav class="nav" aria-label="القائمة الرئيسية">
-        <div class="nav-section-label">الإدارة اليومية</div>
-        <button class="active" data-view="dashboard" onclick="switchView('dashboard',this)"><span>⌂</span> الرئيسية</button>
-        <button data-view="captains" onclick="switchView('captains',this)"><span>♟</span> الكباتن</button>
-        <button data-view="captainDebts" onclick="switchView('captainDebts',this)"><span>📉</span> أرصدة الكباتن (سالب / صفر)</button>
-        <button type="button" id="exportBalancesSidebarBtn" onclick="exportCaptainBalancesClient()" title="تنزيل ملف أرقام وأرصدة جميع الكباتن"><span>⬇️</span> تصدير الأرقام والأرصدة</button>
-        <details class="nav-group">
-          <summary><span>📁</span> نقل الأرصدة</summary>
-          <button type="button" onclick="window.openOldScriptBalances()"><span>📥</span> استيراد أرصدة Script القديم</button>
-          <button type="button" onclick="window.openOldBalanceTransfer()"><span>⇄</span> نقل الأرقام والأرصدة</button>
+        <details class="nav-group" data-lx-sec="daily" open>
+          <summary>اليومي</summary>
+          <button class="active" data-view="dashboard" onclick="switchView('dashboard',this)"><span>⌂</span> الرئيسية</button>
+          <button data-view="captains" onclick="switchView('captains',this)"><span>♟</span> الكباتن</button>
+          <button data-view="captainDebts" onclick="switchView('captainDebts',this)"><span>📉</span> أرصدة الكباتن (سالب / صفر)</button>
         </details>
-        <div class="nav-section-label">الحسابات والعمليات</div>
-        <button data-view="movements" onclick="switchView('movements',this)"><span>＋</span> إدخال الجرد اليدوي</button>
-        <details class="nav-group" open>
-          <summary><span>💳</span> الحوالات والشحن</summary>
+        <details class="nav-group" data-lx-sec="money" open>
+          <summary>المال والدفعات</summary>
           <button data-view="transfers" onclick="switchView('transfers',this)"><span>⇄</span> الحوالات <b id="navTransferBadge" class="nav-count hidden">0</b></button>
           <button data-view="codes" onclick="switchView('codes',this)"><span>⌁</span> أكواد الشحن</button>
+          <button data-view="settlements" onclick="switchView('settlements',this)"><span>✓</span> تحويلات الجمعة <b id="navSettlementBadge" class="nav-count hidden">0</b></button>
+          <button type="button" data-view="captain-withdrawals" onclick="switchView('captain-withdrawals',this);document.getElementById('accountantWithdrawalRefresh').click()"><span>💸</span> طلبات سحب الرصيد</button>
+          <button id="adminWithdrawalsNav" data-view="admin-withdrawals" style="display:none" onclick="switchView('admin-withdrawals',this);window.loadAdminWithdrawalPage?.()"><span>🧾</span> سحوبات الإدارة</button>
         </details>
-        <button data-view="settlements" onclick="switchView('settlements',this)"><span>✓</span> تحويلات الجمعة <b id="navSettlementBadge" class="nav-count hidden">0</b></button>
-        <button data-view="inventory" onclick="switchView('inventory',this)"><span>▦</span> الجرد والحركات</button>
-        <button type="button" data-view="weekly-participants" onclick="switchView('weekly-participants',this);document.getElementById('weeklyParticipantsRefresh').click()"><span>📊</span> المتفاعلون والأرضية</button>
-        <button type="button" data-view="captain-withdrawals" onclick="switchView('captain-withdrawals',this);document.getElementById('accountantWithdrawalRefresh').click()"><span>💸</span> طلبات سحب الرصيد</button>
-        <button data-view="north-diagnostics" onclick="switchView('north-diagnostics',this)"><span>🔎</span> تشخيص جرد شمال</button>
-        <button id="adminWithdrawalsNav" data-view="admin-withdrawals" style="display:none" onclick="switchView('admin-withdrawals',this);window.loadAdminWithdrawalPage?.()"><span>🧾</span> سحوبات الإدارة</button>
-        <button data-view="transactions" onclick="switchView('transactions',this)"><span>≡</span> سجل الحركات</button>
-        <div class="nav-section-label">الأدوات المتقدمة</div>
-        <details class="nav-group">
-          <summary><span>⚙</span> الإعدادات والإدارة</summary>
-          
+        <details class="nav-group" data-lx-sec="inventory" open>
+          <summary>الجرد والحركات</summary>
+          <button data-view="movements" onclick="switchView('movements',this)"><span>＋</span> إدخال الجرد اليدوي</button>
+          <button data-view="inventory" onclick="switchView('inventory',this)"><span>▦</span> الجرد والحركات</button>
+          <button type="button" data-view="weekly-participants" onclick="switchView('weekly-participants',this);document.getElementById('weeklyParticipantsRefresh').click()"><span>📊</span> المتفاعلون والأرضية</button>
+          <button data-view="transactions" onclick="switchView('transactions',this)"><span>≡</span> سجل الحركات</button>
+          <button data-view="north-diagnostics" onclick="switchView('north-diagnostics',this)"><span>🔎</span> تشخيص جرد شمال</button>
+        </details>
+        <details class="nav-group" data-lx-sec="comms" open>
+          <summary>التواصل</summary>
           <button type="button" data-view="push-broadcast" onclick="switchView('push-broadcast',this)"><span>🔔</span> إرسال الإشعارات</button>
           <button type="button" data-view="manual-broadcast" onclick="switchView('manual-broadcast',this);document.getElementById('broadcastLoadGroups').click()"><span>📣</span> إرسال رسالة واتساب</button>
+        </details>
+        <details class="nav-group" data-lx-sec="system">
+          <summary>النظام والإعدادات</summary>
           <button data-view="maintenance" onclick="switchView('maintenance',this)"><span>🛠</span> صيانة موقع الكباتن</button>
           <button data-view="unregistered" onclick="switchView('unregistered',this)"><span>⛔</span> أرقام غير مسجلة <b id="navUnregisteredBadge" class="nav-count hidden">0</b></button>
           <button data-view="imported-login-repair" onclick="switchView('imported-login-repair',this)"><span>🔑</span> إصلاح دخول المستوردين</button>
@@ -1498,6 +1498,13 @@ body{overflow-x:hidden}
           <button data-view="captain-admin-access" onclick="switchView('captain-admin-access',this)"><span>🛡️</span> تفويض الإدارة للكباتن</button>
           <button data-view="staff-users" onclick="switchView('staff-users',this)"><span>♟</span> المستخدمون والصلاحيات</button>
           <button data-view="storage" onclick="switchView('storage',this)"><span>▣</span> إدارة التخزين</button>
+          
+          <details class="nav-group" data-lx-sec="backup">
+            <summary>الاستيراد والنسخ الاحتياطي</summary>
+            <button type="button" id="exportBalancesSidebarBtn" onclick="exportCaptainBalancesClient()" title="تنزيل ملف أرقام وأرصدة جميع الكباتن"><span>⬇️</span> تصدير الأرقام والأرصدة</button>
+            <button type="button" id="lxOldScriptBtn" onclick="window.openOldScriptBalances()"><span>📥</span> استيراد أرصدة Script القديم</button>
+            <button type="button" id="lxOldTransferBtn" onclick="window.openOldBalanceTransfer()"><span>⇄</span> نقل الأرقام والأرصدة</button>
+          </details>
         </details>
       </nav>
       <div class="side-foot">
@@ -1514,10 +1521,16 @@ body{overflow-x:hidden}
         <div class="top-actions">
           <button id="installAppBtn" class="btn btn-soft hidden" onclick="installAbshirApp()">📲 تثبيت</button>
           <button class="btn btn-soft mobile-menu" onclick="toggleMenu()">القائمة</button>
+          <button type="button" id="lxSearchBtn" class="btn btn-soft lx-search-btn" onclick="window.lxOpenSearch&&window.lxOpenSearch()" title="بحث سريع عن صفحة (Ctrl+K)" aria-label="بحث سريع"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>ابحث عن صفحة…</span><kbd>Ctrl K</kbd></button>
           <button id="soundBtn" class="btn btn-soft action-icon" onclick="toggleSound()" title="تشغيل أو كتم الأصوات">🔊</button>
           <button class="btn btn-soft action-icon" onclick="goToView('transfers')" title="الحوالات المعلقة">🔔<span id="topPendingBadge" class="notification-dot hidden">0</span></button>
-          <button id="exportBalancesBtn" class="btn btn-soft" onclick="exportCaptainBalancesClient()" title="تصدير الرصيد الحالي لجميع الكباتن">⬇️ تصدير الأرصدة</button>
           <button id="refreshBtn" class="btn btn-soft" onclick="loadData(true)">تحديث</button>
+          <div class="lx-more" id="lxMore">
+            <button type="button" id="lxMoreBtn" class="btn btn-soft action-icon" aria-haspopup="true" aria-expanded="false" title="المزيد" aria-label="المزيد"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+            <div class="lx-more-menu" id="lxMoreMenu" role="menu">
+            <button id="exportBalancesBtn" class="btn btn-soft" onclick="exportCaptainBalancesClient()" title="تصدير الرصيد الحالي لجميع الكباتن">⬇️ تصدير الأرصدة</button>
+            </div>
+          </div>
           <button class="btn btn-primary" onclick="openCaptainModal()">+ كابتن جديد</button>
         </div>
       </header>
@@ -7033,5 +7046,885 @@ window.loadAdminWithdrawalPage=loadPage;
 })();
 </script>
 <script src="/payout-ui.js?v=20261208-portal-routing" defer></script>
+<style id="admin-luxe-v1">
+/* =====================================================================
+   ABSHIR · ADMIN LUXE v1 — one visual layer over the whole accountant
+   portal. Visual only: no IDs, handlers or logic are changed here.
+   ===================================================================== */
+:root{
+  --lx-bg:#fbfcfd;--lx-s1:#f6f8fa;--lx-s2:#f3f5f9;--lx-s3:#eef2f6;
+  --lx-glass:rgba(244,247,250,0.74);
+  --lx-line:rgba(11,35,65,0.075);--lx-line2:rgba(11,35,65,0.13);--lx-line-ruby:rgba(204,144,48,0.4);
+  --lx-text:#0f2b50;--lx-muted:#5f7795;--lx-dim:#8392a5;
+  --lx-ruby:#cc9030;--lx-ruby2:#d09639;--lx-ruby-deep:#0f305b;
+  --lx-gold:#b28024;--lx-good:#24a873;--lx-bad:#c22e37;--lx-warn:#cd871d;
+  --lx-r:18px;--lx-r-lg:24px;--lx-ease:cubic-bezier(.2,.8,.2,1);
+  --lx-font:'IBM Plex Sans Arabic','Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
+  --lx-display:'Reem Kufi','IBM Plex Sans Arabic','Cairo',sans-serif;
+}
+html body{background:var(--lx-bg)!important;color:var(--lx-text);font-family:var(--lx-font)!important;-webkit-font-smoothing:antialiased}
+html body button,html body input,html body select,html body textarea{font-family:inherit}
+html body ::selection{background:rgba(204,144,48,0.45);color:#0b203c}
+html body *{scrollbar-width:thin;scrollbar-color:rgba(11,35,65,0.16) transparent}
+html body ::-webkit-scrollbar{width:9px;height:9px}
+html body ::-webkit-scrollbar-thumb{background:rgba(11,35,65,0.14);border-radius:9px;border:2px solid transparent;background-clip:padding-box}
+html body ::-webkit-scrollbar-thumb:hover{background:rgba(204,144,48,0.55);background-clip:padding-box}
+html body ::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- loader ---------- */
+html body #loader:not(#lx1):not(#lx2).loading-screen{background:radial-gradient(600px 400px at 50% 40%,rgba(204,144,48,0.16),transparent 70%),var(--lx-bg)!important}
+html body #loader:not(#lx1):not(#lx2) .loader-content b{font-family:var(--lx-display);color:#0b203c}
+html body #loader:not(#lx1):not(#lx2) .loader-content span{color:var(--lx-muted)}
+html body #loader:not(#lx1):not(#lx2) .loader-bar{background:rgba(11,35,65,0.07)!important}
+html body #loader:not(#lx1):not(#lx2) .loader-bar i{background:linear-gradient(90deg,var(--lx-ruby-deep),var(--lx-ruby2),#0b203c)!important}
+
+/* ---------- login ---------- */
+html body #loginScreen:not(#lx1):not(#lx2).login-shell{background:
+  radial-gradient(700px 480px at 85% -10%,rgba(214,151,41,0.28),transparent 65%),
+  radial-gradient(600px 420px at 0% 110%,rgba(20,54,99,0.45),transparent 65%),var(--lx-bg)!important}
+html body #loginScreen:not(#lx1):not(#lx2) .login-card{position:relative;isolation:isolate;background:linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.012) 45%),rgba(13,31,54,0.86)!important;
+  border:0!important;border-radius:28px!important;box-shadow:0 60px 120px -40px rgba(2,9,20,0.95),0 0 90px -30px rgba(214,151,41,0.4)!important;
+  -webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:lxAdmIn .9s var(--lx-ease) both}
+html body #loginScreen:not(#lx1):not(#lx2) .login-card::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;z-index:-1;pointer-events:none;
+  background:conic-gradient(from var(--lx-a,0deg),rgba(255,255,255,0.07) 0 200deg,rgba(222,171,84,0.95) 260deg,#ffffff 285deg,rgba(232,200,142,0.85) 305deg,rgba(255,255,255,0.07) 340deg);
+  -webkit-mask:linear-gradient(#091525 0 0) content-box,linear-gradient(#091525 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:lxAdmAng 6s linear infinite}
+@property --lx-a{syntax:'<angle>';initial-value:0deg;inherits:false}
+@keyframes lxAdmAng{to{--lx-a:360deg}}
+@keyframes lxAdmIn{from{opacity:0;transform:translateY(26px) scale(.97);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+html body #loginScreen:not(#lx1):not(#lx2) .brand h1{font-family:var(--lx-display)!important;font-size:30px!important;color:#ffffff!important;letter-spacing:0}
+html body #loginScreen:not(#lx1):not(#lx2) .brand p{color:var(--lx-muted)!important}
+html body #loginScreen:not(#lx1):not(#lx2) .field label{color:#cdd2d8!important}
+
+/* ---------- app shell ---------- */
+html body #appScreen:not(#lx1):not(#lx2){background:
+  radial-gradient(900px 520px at 100% -8%,rgba(204,144,48,0.13),transparent 62%),
+  radial-gradient(700px 500px at -10% 105%,rgba(15,48,91,0.22),transparent 60%),var(--lx-bg)!important;color:var(--lx-text)!important}
+
+/* ---------- sidebar ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .sidebar{background:linear-gradient(180deg,rgba(14,35,61,0.96),rgba(12,28,50,0.98))!important;
+  border:0!important;border-inline-start:1px solid var(--lx-line)!important;box-shadow:30px 0 80px -50px rgba(2,9,20,0.9)!important}
+html body #appScreen:not(#lx1):not(#lx2) .side-brand{position:relative;background:linear-gradient(135deg,rgba(214,151,41,0.16),rgba(255,255,255,0.02))!important;
+  border:1px solid var(--lx-line-ruby)!important;border-radius:20px!important;box-shadow:0 20px 40px -24px rgba(214,151,41,0.55)!important;overflow:hidden;flex-shrink:0!important;height:auto!important;max-height:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav,html body #appScreen:not(#lx1):not(#lx2) .side-foot{flex-shrink:0}
+html body #appScreen:not(#lx1):not(#lx2) .side-brand::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,0.12) 50%,transparent 65%);transform:translateX(-120%);animation:lxSideShine 7s 2s ease-in-out infinite;pointer-events:none}
+@keyframes lxSideShine{0%,75%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+html body #appScreen:not(#lx1):not(#lx2) .side-brand img{border-radius:50%!important;box-shadow:0 0 0 2px rgba(214,151,41,0.65),0 0 24px rgba(214,151,41,0.45)!important}
+html body #appScreen:not(#lx1):not(#lx2) .side-brand b{font-family:var(--lx-display)!important;color:#ffffff!important;font-size:17px!important}
+html body #appScreen:not(#lx1):not(#lx2) .side-brand span{color:var(--lx-gold)!important;font-size:11px!important;letter-spacing:.02em}
+
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav{gap:2px!important;padding-top:6px!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav .nav-section-label{display:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group{background:transparent!important;border:0!important;border-radius:0!important;margin:0 0 6px!important;padding:0!important;box-shadow:none!important;overflow:visible!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group>summary{display:flex!important;align-items:center;gap:8px;padding:12px 10px 6px!important;margin:0!important;
+  font-size:11px!important;font-weight:700!important;letter-spacing:.04em;color:var(--lx-dim)!important;background:transparent!important;border:0!important;list-style:none;user-select:none}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group>summary::before{content:"";width:14px;height:1px;background:linear-gradient(90deg,transparent,var(--lx-ruby))}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group>summary::after{content:""!important;float:none!important;margin-inline-start:auto!important;width:7px;height:7px;border:solid var(--lx-dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);transition:transform .25s var(--lx-ease);opacity:.8}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group:not([open])>summary::after{transform:rotate(135deg)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group>summary:hover{color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group>summary>span{display:none}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group .nav-group{margin:2px 0 4px!important;padding-inline-start:8px!important;border-inline-start:1px solid var(--lx-line)!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group .nav-group>summary{font-size:12px!important;letter-spacing:0;color:var(--lx-muted)!important;padding:8px 10px!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group .nav-group>summary::before{display:none}
+
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button{position:relative;display:flex;align-items:center;gap:11px;width:100%;min-height:42px!important;margin:1px 0!important;
+  padding:7px 10px!important;border-radius:13px!important;border:1px solid transparent!important;background:transparent!important;
+  color:#c5c9cf!important;font-size:13.5px!important;font-weight:500!important;text-align:right;box-shadow:none!important;transform:none!important;
+  transition:background .25s var(--lx-ease),color .25s,border-color .25s}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button[style*="display: none"],html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button[style*="display:none"]{display:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav-group:not([open])>button{display:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button>span:first-child{flex:none;display:grid!important;place-items:center;width:30px;height:30px;border-radius:10px;
+  background:rgba(255,255,255,0.045);border:1px solid var(--lx-line);color:var(--lx-muted);font-size:14px;line-height:1;transition:all .25s var(--lx-ease)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button>span:first-child svg{width:16px;height:16px}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button:hover{background:rgba(255,255,255,0.045)!important;color:#ffffff!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button:hover>span:first-child{color:#ffffff;border-color:var(--lx-line2)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button.active{color:#ffffff!important;font-weight:700!important;
+  background:linear-gradient(90deg,rgba(214,151,41,0.06),rgba(214,151,41,0.22))!important;border-color:rgba(214,151,41,0.35)!important;
+  box-shadow:0 14px 30px -18px rgba(214,151,41,0.8)!important}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button.active::before{content:"";position:absolute;inset-inline-start:-1px;top:9px;bottom:9px;width:3px;border-radius:3px;background:linear-gradient(var(--lx-ruby2),var(--lx-ruby));box-shadow:0 0 12px var(--lx-ruby2)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button.active>span:first-child{background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby-deep));border-color:transparent;color:#ffffff;box-shadow:0 8px 18px -6px rgba(214,151,41,0.8)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav .nav-count{margin-inline-start:auto!important;min-width:22px;height:22px;padding:0 7px;border-radius:999px;display:inline-grid;place-items:center;
+  background:var(--lx-ruby)!important;color:#ffffff!important;font-size:11px!important;font-weight:800;box-shadow:0 0 0 3px rgba(214,151,41,0.18),0 0 14px rgba(214,151,41,0.6)}
+html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav .nav-count.hidden{display:none!important}
+
+html body #appScreen:not(#lx1):not(#lx2) .side-foot{border-top:1px solid var(--lx-line)!important;background:transparent!important}
+html body #appScreen:not(#lx1):not(#lx2) .session-user{color:var(--lx-muted)!important;background:rgba(11,35,65,0.03)!important;border:1px solid var(--lx-line)!important;border-radius:12px!important}
+
+/* ---------- top bar ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .topbar{background:var(--lx-glass)!important;border:1px solid var(--lx-line)!important;border-radius:22px!important;
+  box-shadow:0 24px 60px -36px rgba(11,35,65,0.495)!important;-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%)}
+html body #appScreen:not(#lx1):not(#lx2) .topbar #pageTitle{font-family:var(--lx-display)!important;color:#0b203c!important;font-size:26px!important;font-weight:700!important;letter-spacing:0}
+html body #appScreen:not(#lx1):not(#lx2) .topbar #pageSubtitle{color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) .topbar #welcomeLine{color:var(--lx-gold)!important;opacity:.85}
+html body #appScreen:not(#lx1):not(#lx2) .top-actions{gap:8px!important;align-items:center}
+html body #appScreen:not(#lx1):not(#lx2) .top-actions .btn{min-height:42px}
+html body #appScreen:not(#lx1):not(#lx2) .top-actions .action-icon{width:42px;padding:0!important;display:inline-grid;place-items:center;position:relative}
+html body #appScreen:not(#lx1):not(#lx2) .notification-dot{background:var(--lx-ruby)!important;color:#0b203c!important;box-shadow:0 0 0 2px var(--lx-s1),0 0 12px rgba(204,144,48,0.8)!important}
+
+.lx-search-btn{display:inline-flex!important;align-items:center;gap:9px;min-width:230px;justify-content:flex-start;color:var(--lx-muted)!important;font-weight:500!important}
+.lx-search-btn svg{width:16px;height:16px;flex:none}
+.lx-search-btn kbd{margin-inline-start:auto;font:600 10.5px/1 var(--lx-font);direction:ltr;padding:5px 7px;border-radius:7px;background:rgba(11,35,65,0.07);border:1px solid var(--lx-line2);color:var(--lx-muted)}
+.lx-more{position:relative}
+.lx-more-menu{position:absolute;top:calc(100% + 10px);inset-inline-end:0;z-index:60;min-width:250px;padding:8px;border-radius:18px;background:rgba(243,246,249,0.97);
+  border:1px solid var(--lx-line2);box-shadow:0 30px 70px -20px rgba(11,35,65,0.522);display:none;flex-direction:column;gap:4px;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.lx-more.open .lx-more-menu{display:flex;animation:lxPop .22s var(--lx-ease)}
+@keyframes lxPop{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+html body:not(#lx1):not(#lx2):not(#lx3) .lx-more-menu .btn{width:100%;justify-content:flex-start!important;text-align:right!important;background:transparent!important;border-color:transparent!important;color:#143969!important;min-height:42px}
+html body:not(#lx1):not(#lx2):not(#lx3) .lx-more-menu .btn:hover{background:rgba(11,35,65,0.06)!important}
+
+/* ---------- surfaces ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .panel,html body #appScreen:not(#lx1):not(#lx2) .hero,html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero{
+  background:linear-gradient(180deg,rgba(11,35,65,0.038),rgba(11,35,65,0.014))!important;border:1px solid var(--lx-line)!important;
+  border-radius:var(--lx-r-lg)!important;color:var(--lx-text)!important;box-shadow:0 30px 60px -44px rgba(11,35,65,0.522),inset 0 1px 0 rgba(11,35,65,0.03)!important}
+html body #appScreen:not(#lx1):not(#lx2) .hero,html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero{background:radial-gradient(600px 300px at 100% 0%,rgba(204,144,48,0.22),transparent 65%),linear-gradient(180deg,rgba(11,35,65,0.045),rgba(11,35,65,0.015))!important;border-color:rgba(204,144,48,0.25)!important}
+html body #appScreen:not(#lx1):not(#lx2) .panel-head h3,html body #appScreen:not(#lx1):not(#lx2) .panel h3,html body #appScreen:not(#lx1):not(#lx2) .view h2{color:#0b203c!important}
+html body #appScreen:not(#lx1):not(#lx2) .panel-head h3{font-weight:700!important;font-size:18px!important}
+html body #appScreen:not(#lx1):not(#lx2) .panel-head p,html body #appScreen:not(#lx1):not(#lx2) .hint,html body #appScreen:not(#lx1):not(#lx2) .helper,html body #appScreen:not(#lx1):not(#lx2) small{color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) .panel-head{border-color:var(--lx-line)!important}
+
+/* stat cards */
+html body #appScreen:not(#lx1):not(#lx2) .stat{position:relative;overflow:hidden;background:linear-gradient(160deg,rgba(11,35,65,0.05),rgba(11,35,65,0.012) 60%)!important;
+  border:1px solid var(--lx-line)!important;border-radius:20px!important;color:var(--lx-text)!important;box-shadow:0 26px 50px -36px rgba(11,35,65,0.522)!important;
+  transition:transform .35s var(--lx-ease),border-color .35s,box-shadow .35s}
+html body #appScreen:not(#lx1):not(#lx2) .stat::before{content:""!important;position:absolute!important;top:0!important;inset-inline:22px!important;height:1px!important;width:auto!important;
+  background:linear-gradient(90deg,transparent,var(--lx-ruby2),transparent)!important;opacity:.85;border-radius:0!important}
+html body #appScreen:not(#lx1):not(#lx2) .stat::after{content:"";position:absolute;width:140px;height:140px;inset-inline-end:-60px;top:-70px;border-radius:50%;background:radial-gradient(closest-side,rgba(204,144,48,0.18),transparent);pointer-events:none}
+html body #appScreen:not(#lx1):not(#lx2) .stat:hover{transform:translateY(-3px);border-color:rgba(204,144,48,0.32)!important;box-shadow:0 30px 60px -34px rgba(204,144,48,0.45)!important}
+html body #appScreen:not(#lx1):not(#lx2) .stat span{color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) .stat strong{color:#0b203c!important;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+html body #appScreen:not(#lx1):not(#lx2) .stat small{color:var(--lx-dim)!important}
+
+/* quick actions */
+html body #appScreen:not(#lx1):not(#lx2) .quick-action{background:rgba(11,35,65,0.04)!important;border:1px solid var(--lx-line)!important;color:#0b203c!important;border-radius:16px!important;transition:all .25s var(--lx-ease)}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action:hover{background:rgba(204,144,48,0.12)!important;border-color:rgba(204,144,48,0.4)!important;transform:translateY(-2px)}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action small,html body #appScreen:not(#lx1):not(#lx2) .quick-action span{color:var(--lx-muted)!important}
+
+/* ---------- tables ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .table-wrap{background:rgba(11,35,65,0.072)!important;border:1px solid var(--lx-line)!important;border-radius:16px!important}
+html body #appScreen:not(#lx1):not(#lx2) .table{background:transparent!important;color:var(--lx-text)!important;border-collapse:separate;border-spacing:0}
+html body #appScreen:not(#lx1):not(#lx2) .table thead th{background:rgba(11,35,65,0.045)!important;color:var(--lx-gold)!important;font-weight:600!important;font-size:12px!important;
+  border:0!important;border-bottom:1px solid var(--lx-line2)!important;white-space:nowrap}
+html body #appScreen:not(#lx1):not(#lx2) .table td{background:transparent!important;color:#133665!important;border:0!important;border-bottom:1px solid var(--lx-line)!important;font-variant-numeric:tabular-nums}
+html body #appScreen:not(#lx1):not(#lx2) .table tbody tr{transition:background .2s}
+html body #appScreen:not(#lx1):not(#lx2) .table tbody tr:hover td{background:rgba(204,144,48,0.06)!important}
+html body #appScreen:not(#lx1):not(#lx2) .table tbody tr:last-child td{border-bottom:0!important}
+html body #appScreen:not(#lx1):not(#lx2) .table td b,html body #appScreen:not(#lx1):not(#lx2) .table td strong{color:#0b203c!important}
+/* phone: rows rendered as cards by the app's mobile table enhancer */
+html body #appScreen:not(#lx1):not(#lx2) .table tbody tr{background:transparent}
+html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]::before{color:var(--lx-gold)!important;opacity:.85}
+@media (max-width:760px){
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr{background:linear-gradient(180deg,rgba(11,35,65,0.05),rgba(11,35,65,0.02))!important;border:1px solid var(--lx-line)!important;border-radius:16px!important;box-shadow:0 18px 36px -26px rgba(11,35,65,0.495)!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr:hover td{background:transparent!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table-wrap{background:transparent!important;border:0!important}
+  /* cards must fit the screen (desktop min-widths of 660–780px pushed them off-screen) */
+  html body #appScreen:not(#lx1):not(#lx2) .table.lx-ct{min-width:0!important;width:100%!important;max-width:100%!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table.lx-ct :is(tbody,tr){min-width:0!important;width:100%!important;max-width:100%!important;box-sizing:border-box}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]{gap:12px;flex-wrap:wrap;min-width:0;text-align:start}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]>*{max-width:100%}
+}
+html body #appScreen:not(#lx1):not(#lx2) .delta-positive{color:var(--lx-good)!important}
+html body #appScreen:not(#lx1):not(#lx2) .delta-negative{color:var(--lx-bad)!important}
+
+/* ---------- buttons ---------- */
+html body:not(#lx1):not(#lx2):not(#lx3) .btn{font-family:var(--lx-font)!important;border-radius:13px!important;font-weight:600!important;transition:transform .2s var(--lx-ease),background .25s,border-color .25s,box-shadow .25s,color .25s!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .btn:active{transform:scale(.97)}
+html body #appScreen:not(#lx1):not(#lx2) .btn-soft,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-soft,html body #loginScreen:not(#lx1):not(#lx2) .btn-soft{background:rgba(11,35,65,0.05)!important;border:1px solid var(--lx-line2)!important;color:#11315b!important;box-shadow:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-soft:hover,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-soft:hover,html body #loginScreen:not(#lx1):not(#lx2) .btn-soft:hover{background:rgba(11,35,65,0.09)!important;border-color:rgba(11,35,65,0.22)!important;color:#0b203c!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .btn-primary{background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby) 55%,#b6802b)!important;border:0!important;color:#0b203c!important;
+  box-shadow:inset 0 1px 0 rgba(11,35,65,0.25),0 14px 30px -12px rgba(204,144,48,0.75)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .btn-primary:hover{filter:brightness(1.08);box-shadow:inset 0 1px 0 rgba(11,35,65,0.3),0 18px 40px -12px rgba(204,144,48,0.9)!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-green,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-green{background:rgba(36,168,115,0.12)!important;border:1px solid rgba(36,168,115,0.35)!important;color:#198f5d!important;box-shadow:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-green:hover,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-green:hover{background:rgba(36,168,115,0.2)!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-danger,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-danger{background:rgba(194,46,55,0.1)!important;border:1px solid rgba(194,46,55,0.35)!important;color:#c22e37!important;box-shadow:none!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-danger:hover,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-danger:hover{background:rgba(194,46,55,0.2)!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-warning,html body:not(#lx1):not(#lx2):not(#lx3) .modal .btn-warning{background:rgba(205,135,29,0.12)!important;border:1px solid rgba(205,135,29,0.38)!important;color:#b67a20!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .btn:disabled{opacity:.5;cursor:not-allowed}
+html body #appScreen:not(#lx1):not(#lx2) .icon-btn,html body:not(#lx1):not(#lx2):not(#lx3) .modal .icon-btn{background:rgba(11,35,65,0.06)!important;border:1px solid var(--lx-line2)!important;color:#0b203c!important}
+
+/* ---------- forms ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .input,html body:not(#lx1):not(#lx2):not(#lx3) .modal .input,html body #loginScreen:not(#lx1):not(#lx2) .input,
+html body #appScreen:not(#lx1):not(#lx2) select,html body #appScreen:not(#lx1):not(#lx2) textarea,html body:not(#lx1):not(#lx2):not(#lx3) .modal select,html body:not(#lx1):not(#lx2):not(#lx3) .modal textarea{
+  background:rgba(11,35,65,0.04)!important;border:1px solid var(--lx-line2)!important;color:#0b203c!important;border-radius:13px!important;box-shadow:none!important;
+  transition:border-color .2s,box-shadow .2s,background .2s}
+html body #appScreen:not(#lx1):not(#lx2) .input::placeholder,html body:not(#lx1):not(#lx2):not(#lx3) .modal .input::placeholder,html body #loginScreen:not(#lx1):not(#lx2) .input::placeholder,html body #appScreen:not(#lx1):not(#lx2) textarea::placeholder{color:var(--lx-dim)!important}
+html body #appScreen:not(#lx1):not(#lx2) .input:focus,html body:not(#lx1):not(#lx2):not(#lx3) .modal .input:focus,html body #loginScreen:not(#lx1):not(#lx2) .input:focus,html body #appScreen:not(#lx1):not(#lx2) select:focus,html body #appScreen:not(#lx1):not(#lx2) textarea:focus{
+  outline:none!important;border-color:rgba(208,150,57,0.7)!important;background:rgba(11,35,65,0.06)!important;box-shadow:0 0 0 4px rgba(204,144,48,0.16)!important}
+html body option{background:#f3f5f9;color:#0b203c}
+html body #appScreen:not(#lx1):not(#lx2) .field label,html body:not(#lx1):not(#lx2):not(#lx3) .modal .field label,html body #appScreen:not(#lx1):not(#lx2) label{color:#3d4c5f}
+html body #appScreen:not(#lx1):not(#lx2) input[type=checkbox],html body #appScreen:not(#lx1):not(#lx2) input[type=radio]{accent-color:var(--lx-ruby)}
+
+/* ---------- badges ---------- */
+html body:not(#lx1):not(#lx2):not(#lx3) .badge{border-radius:999px!important;font-weight:600!important;border:1px solid transparent}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-approved{background:rgba(36,168,115,0.12)!important;color:#198f5d!important;border-color:rgba(36,168,115,0.3)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-rejected{background:rgba(194,46,55,0.12)!important;color:#c22e37!important;border-color:rgba(194,46,55,0.3)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-pending{background:rgba(205,135,29,0.12)!important;color:#b67a20!important;border-color:rgba(205,135,29,0.32)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-unused{background:rgba(11,35,65,0.06)!important;color:#3d4c60!important;border-color:var(--lx-line2)!important}
+
+/* ---------- modals ---------- */
+html body:not(#lx1):not(#lx2):not(#lx3) .modal{background:rgba(11,35,65,0.396)!important;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+html body:not(#lx1):not(#lx2):not(#lx3) .modal-card{background:linear-gradient(180deg,rgba(11,35,65,0.045),rgba(11,35,65,0.012) 40%),#f4f6f9!important;color:var(--lx-text)!important;
+  border:1px solid var(--lx-line2)!important;border-radius:24px!important;box-shadow:0 60px 120px -40px rgba(11,35,65,0.522),0 0 0 1px rgba(11,35,65,0.275)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .modal-head{background:linear-gradient(180deg,#f1f4f8,#f4f6f9)!important;border-color:var(--lx-line)!important;box-shadow:0 10px 20px -16px rgba(11,35,65,0.495)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .modal-head h3,html body:not(#lx1):not(#lx2):not(#lx3) .modal-card h3,html body:not(#lx1):not(#lx2):not(#lx3) .modal-card h4{color:#0b203c!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .modal-card p,html body:not(#lx1):not(#lx2):not(#lx3) .modal-card small,html body:not(#lx1):not(#lx2):not(#lx3) .modal-card .hint{color:var(--lx-muted)!important}
+
+/* ---------- misc content ---------- */
+html body #appScreen:not(#lx1):not(#lx2) .empty{background:rgba(11,35,65,0.02)!important;border:1px dashed var(--lx-line2)!important;color:var(--lx-muted)!important;border-radius:16px!important}
+html body #appScreen:not(#lx1):not(#lx2) .mini-actions .btn{min-height:34px}
+html body #appScreen:not(#lx1):not(#lx2) .code-box{background:rgba(178,128,36,0.07)!important;border:1px dashed rgba(178,128,36,0.35)!important;color:var(--lx-gold)!important}
+html body #appScreen:not(#lx1):not(#lx2) .code-value{color:var(--lx-gold)!important;font-family:ui-monospace,Consolas,monospace!important}
+html body #appScreen:not(#lx1):not(#lx2) .btn-copy{background:rgba(11,35,65,0.07)!important;color:#0b203c!important;border:1px solid var(--lx-line2)!important}
+html body #appScreen:not(#lx1):not(#lx2) .transfer-card,html body #appScreen:not(#lx1):not(#lx2) .alert-card,html body #appScreen:not(#lx1):not(#lx2) .settlement-note,html body #appScreen:not(#lx1):not(#lx2) .profile-stat,html body #appScreen:not(#lx1):not(#lx2) .profile-section,
+html body #appScreen:not(#lx1):not(#lx2) .migration-card,html body #appScreen:not(#lx1):not(#lx2) .health-card,html body #appScreen:not(#lx1):not(#lx2) .rel-card,html body #appScreen:not(#lx1):not(#lx2) .staff-card,html body #appScreen:not(#lx1):not(#lx2) .recon-box,
+html body #appScreen:not(#lx1):not(#lx2) .movement-qty-card,html body #appScreen:not(#lx1):not(#lx2) .diagnostic-box,html body #appScreen:not(#lx1):not(#lx2) .withdraw-class-manager,html body #appScreen:not(#lx1):not(#lx2) .withdraw-request-card,
+html body #appScreen:not(#lx1):not(#lx2) .withdraw-summary-item,html body #appScreen:not(#lx1):not(#lx2) .recon-import-box,html body #appScreen:not(#lx1):not(#lx2) .storage-warning,html body #appScreen:not(#lx1):not(#lx2) .clean-step,
+html body #appScreen:not(#lx1):not(#lx2) .aw-card,html body #appScreen:not(#lx1):not(#lx2) .aw-dashboard,html body #appScreen:not(#lx1):not(#lx2) .aw-totals>div,html body #appScreen:not(#lx1):not(#lx2) .north-diag-hero,html body #appScreen:not(#lx1):not(#lx2) .group-guide-status,
+html body:not(#lx1):not(#lx2):not(#lx3) .modal .profile-stat,html body:not(#lx1):not(#lx2):not(#lx3) .modal .profile-section{
+  background:linear-gradient(180deg,rgba(11,35,65,0.04),rgba(11,35,65,0.015))!important;border:1px solid var(--lx-line)!important;color:var(--lx-text)!important}
+html body #appScreen:not(#lx1):not(#lx2) .switch-row,html body #appScreen:not(#lx1):not(#lx2) .wa-status,html body #appScreen:not(#lx1):not(#lx2) .storage-note,html body #appScreen:not(#lx1):not(#lx2) .live-wa-status,
+html body #appScreen:not(#lx1):not(#lx2) .live-wa-feed,html body #appScreen:not(#lx1):not(#lx2) .withdraw-class-rows,html body #appScreen:not(#lx1):not(#lx2) #producerFloorPanel{
+  background:linear-gradient(180deg,rgba(11,35,65,0.04),rgba(11,35,65,0.015))!important;border-color:var(--lx-line)!important;color:var(--lx-text)!important}
+html body #appScreen:not(#lx1):not(#lx2) .north-diag-info,html body #appScreen:not(#lx1):not(#lx2) .north-diag p{color:var(--lx-muted)!important}
+/* the old theme forces a dark text-fill on headings: let them follow their colour */
+html body #appScreen:not(#lx1):not(#lx2) .view :is(h1,h2,h3,h4,h5,h6){color:#0b203c!important}
+html body #appScreen:not(#lx1):not(#lx2) :is(h1,h2,h3,h4,h5,h6),html body #appScreen:not(#lx1):not(#lx2) .stat strong,html body:not(#lx1):not(#lx2):not(#lx3) .modal-card :is(h1,h2,h3,h4,h5,h6){-webkit-text-fill-color:currentColor!important}
+/* plain inputs and unclassed buttons inside pages */
+html body #appScreen:not(#lx1):not(#lx2) .view input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]){
+  background:rgba(11,35,65,0.04)!important;border:1px solid var(--lx-line2)!important;color:#0b203c!important;border-radius:12px!important}
+html body #appScreen:not(#lx1):not(#lx2) .view input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):focus{outline:none!important;border-color:rgba(208,150,57,0.7)!important;box-shadow:0 0 0 4px rgba(204,144,48,0.16)!important}
+html body #appScreen:not(#lx1):not(#lx2) .view input[type=date],html body #appScreen:not(#lx1):not(#lx2) .view input[type=datetime-local],html body #appScreen:not(#lx1):not(#lx2) .view input[type=month]{color-scheme:dark}
+html body #appScreen:not(#lx1):not(#lx2) .view button:not([class]),html body #appScreen:not(#lx1):not(#lx2) .view button[class=""]{background:rgba(11,35,65,0.05)!important;border:1px solid var(--lx-line2)!important;color:#11315b!important;border-radius:12px!important;padding:8px 14px;font-weight:600;cursor:pointer}
+html body #appScreen:not(#lx1):not(#lx2) .view button:not([class]):hover,html body #appScreen:not(#lx1):not(#lx2) .view button[class=""]:hover{background:rgba(11,35,65,0.09)!important;color:#0b203c!important}
+html body #appScreen:not(#lx1):not(#lx2) .aw-totals strong,html body #appScreen:not(#lx1):not(#lx2) .aw-recent-row strong{color:var(--lx-ruby2)!important}
+html body #appScreen:not(#lx1):not(#lx2) .north-diag{color:var(--lx-text)!important}
+html body #appScreen:not(#lx1):not(#lx2) .payout-missing{color:var(--lx-warn)!important}
+html body #appScreen:not(#lx1):not(#lx2) .menu-overlay{background:rgba(11,35,65,0.33)!important;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+
+/* view entrance */
+html body #appScreen:not(#lx1):not(#lx2) .view.active{animation:lxViewIn .5s var(--lx-ease) both}
+@keyframes lxViewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+
+/* "connected" badge: pinned top-left it covered the "new captain" button, so it sits bottom-left */
+html body:not(#lx1):not(#lx2):not(#lx3) .live-status{top:auto!important;bottom:18px!important;left:18px!important}
+/* mobile bottom bar (visual refresh only) */
+html body:not(#lx1):not(#lx2):not(#lx3) .mobile-bottom-nav{background:rgba(13,32,57,0.9)!important;border:1px solid var(--lx-line2)!important;box-shadow:0 20px 50px -10px rgba(2,9,20,0.9)!important;-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%)}
+html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn{color:var(--lx-muted)!important;background:transparent!important}
+html body #abBackTop{background:rgba(243,246,249,0.92)!important;color:#0b203c!important;border:1px solid var(--lx-line2)!important;box-shadow:0 14px 30px -10px rgba(11,35,65,0.495)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html body #cm-sound{display:none!important}
+@media (max-width:900px){html body #appScreen:not(#lx1):not(#lx2) .menu-overlay,html body #appScreen:not(#lx1):not(#lx2) .topbar,html body:not(#lx1):not(#lx2):not(#lx3) .mobile-bottom-nav,html body #abBackTop{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}}
+html body:not(#lx1):not(#lx2):not(#lx3) .lx-unused{background:rgba(243,246,249,0.9)!important;color:#143969!important;border:1px solid var(--lx-line2)!important;box-shadow:0 14px 30px -12px rgba(11,35,65,0.495)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+html body #abBackTop:hover{border-color:rgba(204,144,48,0.5)!important;color:var(--lx-ruby2)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.active{color:#ffffff!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.active .mobile-nav-icon{background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby-deep))!important;color:#ffffff!important;box-shadow:0 8px 20px -6px rgba(214,151,41,0.8)}
+html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-badge{background:var(--lx-ruby)!important;color:#ffffff!important}
+
+/* =====================  STAGE 2 · MAIN PAGE  ===================== */
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard.active{display:flex!important;flex-direction:column;gap:18px}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>*{margin-top:0!important;margin-bottom:0!important;order:7}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>.dashboard-hero{order:1}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>#statsCards{order:2}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>#actualPayoutDashboard{order:3}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>#smartAlerts{order:4}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>.grid-2{order:5}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>#adminWithdrawalsDashboard{order:6}
+
+/* hero */
+html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero{position:relative;overflow:hidden;padding:28px!important;gap:24px!important;align-items:center!important}
+html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero::after{content:"";position:absolute;inset:auto -80px -140px auto;width:380px;height:380px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(closest-side,rgba(178,128,36,0.08),transparent);border:1px solid rgba(178,128,36,0.08)}
+html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero .hero-copy{position:relative;z-index:1}
+html body #appScreen:not(#lx1):not(#lx2) #timeGreeting{display:inline-flex;align-items:center;gap:8px;color:var(--lx-gold)!important;font-size:12.5px!important;font-weight:600;letter-spacing:.02em}
+html body #appScreen:not(#lx1):not(#lx2) #timeGreeting::before{content:"";width:18px;height:1px;background:linear-gradient(90deg,transparent,var(--lx-gold))}
+html body #appScreen:not(#lx1):not(#lx2) #heroGreeting{font-family:var(--lx-display)!important;font-size:clamp(26px,2.6vw,36px)!important;line-height:1.25!important;margin:8px 0 10px!important}
+html body #appScreen:not(#lx1):not(#lx2) #todaySummary{color:#3c4a5d!important;font-size:14px!important;line-height:1.8}
+html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero .live-row{display:inline-flex!important;align-items:center;gap:8px;margin-top:12px;padding:6px 12px 6px 14px;border-radius:999px;background:rgba(36,168,115,0.08);border:1px solid rgba(36,168,115,0.22)}
+html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero .live-dot{background:var(--lx-good)!important;box-shadow:0 0 0 0 rgba(36,168,115,0.6);animation:lxLive 2s ease-out infinite}
+@keyframes lxLive{0%{box-shadow:0 0 0 0 rgba(36,168,115,0.55)}100%{box-shadow:0 0 0 10px rgba(36,168,115,0)}}
+html body #appScreen:not(#lx1):not(#lx2) #syncText{color:#22875a!important;font-size:12px!important}
+html body #appScreen:not(#lx1):not(#lx2) .quick-actions{position:relative;z-index:1;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important;min-width:min(470px,100%)}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action{display:grid!important;grid-template-columns:38px 1fr;grid-template-rows:auto auto;column-gap:11px;align-items:center;text-align:right!important;
+  padding:12px 13px!important;min-height:66px;font-size:13.5px!important;font-weight:700!important;line-height:1.3}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action .lx-qa-ico{grid-row:1/3;display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:rgba(204,144,48,0.12);border:1px solid rgba(204,144,48,0.28);color:var(--lx-ruby2);transition:all .25s var(--lx-ease)}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action .lx-qa-ico svg{width:18px;height:18px}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action small{grid-column:2;font-size:11.5px!important;font-weight:500!important;margin:2px 0 0!important}
+html body #appScreen:not(#lx1):not(#lx2) .quick-action:hover .lx-qa-ico{background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby-deep));color:#0b203c;border-color:transparent;box-shadow:0 10px 22px -8px rgba(204,144,48,0.8)}
+
+/* KPI bento */
+html body #appScreen:not(#lx1):not(#lx2) #statsCards{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;grid-auto-flow:dense;gap:14px!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat{margin:0!important;min-height:132px;padding:18px 20px!important;display:flex!important;flex-direction:column;justify-content:flex-start;gap:6px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat[data-go]{cursor:pointer}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat[data-go]:focus-visible{outline:2px solid var(--lx-ruby2);outline-offset:3px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-kpi-head{display:flex;align-items:center;gap:10px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-kpi-ico{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:rgba(11,35,65,0.05);border:1px solid var(--lx-line);color:var(--lx-muted);font-style:normal}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-kpi-ico svg{width:17px;height:17px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat>span:first-child{font-size:13px!important;font-weight:600}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat strong{font-size:30px!important;line-height:1.15!important;font-weight:700!important;margin-top:6px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat small{font-size:11.5px!important;line-height:1.6}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-kpi-go{margin-top:auto;padding-top:8px;font-style:normal;font-size:11.5px;font-weight:600;color:var(--lx-dim);display:inline-flex;align-items:center;gap:6px;transition:color .25s,gap .25s var(--lx-ease)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat:hover .lx-kpi-go{color:var(--lx-ruby2);gap:10px}
+
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"]{order:-3;grid-column:span 2;grid-row:span 2;padding:26px 28px!important;justify-content:space-between;
+  background:radial-gradient(420px 260px at 100% 0%,rgba(204,144,48,0.32),transparent 65%),radial-gradient(300px 200px at 0% 100%,rgba(178,128,36,0.1),transparent 70%),linear-gradient(160deg,rgba(11,35,65,0.06),rgba(11,35,65,0.015))!important;
+  border-color:rgba(204,144,48,0.32)!important;box-shadow:0 40px 80px -40px rgba(204,144,48,0.55),inset 0 1px 0 rgba(11,35,65,0.06)!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"] strong{font-family:var(--lx-display);font-size:clamp(40px,4vw,58px)!important;letter-spacing:0;
+  background:linear-gradient(100deg,#0b203c 30%,#b68420 70%,#0b203c);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent!important;color:transparent!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"] .lx-kpi-ico{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby-deep));color:#0b203c;border:0;box-shadow:0 12px 26px -8px rgba(204,144,48,0.85)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"] .lx-kpi-ico svg{width:22px;height:22px}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"]>span:first-child{font-size:15px!important;color:#143a6a!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"] small{font-size:13px!important;color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"]::after{width:260px;height:260px;inset-inline-end:-90px;top:auto;bottom:-120px;background:radial-gradient(closest-side,rgba(178,128,36,0.14),transparent)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="pending"]{order:-2}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="frozen"]{order:-1}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="prod"]{grid-column:span 2}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.lx-hot{border-color:rgba(208,150,57,0.45)!important;background:radial-gradient(240px 140px at 100% 0%,rgba(204,144,48,0.22),transparent 70%),linear-gradient(160deg,rgba(11,35,65,0.05),rgba(11,35,65,0.012))!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.lx-hot .lx-kpi-ico{background:rgba(204,144,48,0.16);border-color:rgba(208,150,57,0.4);color:var(--lx-ruby2)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.lx-hot[data-tone="warn"]{border-color:rgba(205,135,29,0.42)!important;background:radial-gradient(240px 140px at 100% 0%,rgba(205,135,29,0.16),transparent 70%),linear-gradient(160deg,rgba(11,35,65,0.05),rgba(11,35,65,0.012))!important}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards>.lx-hot[data-tone="warn"] .lx-kpi-ico{background:rgba(205,135,29,0.14);border-color:rgba(205,135,29,0.4);color:var(--lx-warn)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-flag{margin-inline-start:auto;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;font-style:normal;background:rgba(204,144,48,0.16);color:#c22e37;border:1px solid rgba(208,150,57,0.35)}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-flag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;animation:lxLive 1.6s ease-out infinite}
+html body #appScreen:not(#lx1):not(#lx2) #statsCards [data-tone="warn"] .lx-flag{background:rgba(205,135,29,0.14);color:#b67a20;border-color:rgba(205,135,29,0.35)}
+
+/* automatic payouts strip */
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard:not(:empty){display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important;margin:0!important;padding:18px!important;cursor:pointer;
+  border-radius:var(--lx-r-lg);border:1px solid var(--lx-line);background:linear-gradient(180deg,rgba(11,35,65,0.03),rgba(11,35,65,0.01));transition:border-color .3s}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard:not(:empty):hover{border-color:rgba(204,144,48,0.32)}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard:not(:empty)::before{content:"الدفعات التلقائية للكباتن  ←  دفع المستحقات";grid-column:1/-1;font-size:13px;font-weight:700;color:#0b203c;
+  padding-bottom:4px;display:block}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard:empty{display:none!important}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard .payout-card{padding:14px 16px;border-radius:16px;background:rgba(11,35,65,0.035)!important;border:1px solid var(--lx-line)!important;color:var(--lx-text)!important;box-shadow:none!important}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard .payout-card span{display:block;font-size:12px;color:var(--lx-muted)!important}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard .payout-card strong{display:block;margin-top:6px;font-size:21px;font-weight:700;color:#0b203c!important;font-variant-numeric:tabular-nums}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard .payout-card:last-of-type strong{color:var(--lx-good)!important}
+html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard>p{grid-column:1/-1;margin:0;font-size:12px;color:var(--lx-dim)!important}
+
+/* smart alerts */
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:12px!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card{position:relative;display:flex!important;align-items:center;gap:12px;padding:16px!important;min-height:84px;border-radius:18px!important;text-align:right;cursor:pointer;
+  background:linear-gradient(180deg,rgba(11,35,65,0.04),rgba(11,35,65,0.012))!important;border:1px solid var(--lx-line)!important;color:var(--lx-text)!important;transition:transform .3s var(--lx-ease),border-color .3s!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card:hover{transform:translateY(-2px);border-color:var(--lx-line2)!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-icon{flex:none;display:grid!important;place-items:center;width:40px;height:40px;border-radius:13px;background:rgba(11,35,65,0.05)!important;border:1px solid var(--lx-line);color:var(--lx-muted);font-size:16px}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-icon svg{width:18px;height:18px}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-copy{flex:1;min-width:0}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-copy b{display:block;color:#0b203c!important;font-size:13.5px}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-copy span{display:block;color:var(--lx-muted)!important;font-size:11.5px;margin-top:2px}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-number{font-size:22px!important;font-weight:800;color:var(--lx-dim)!important;font-variant-numeric:tabular-nums;background:none!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card.lx-hot{border-color:rgba(208,150,57,0.4)!important;background:radial-gradient(200px 120px at 0% 50%,rgba(204,144,48,0.16),transparent 70%),linear-gradient(180deg,rgba(11,35,65,0.04),rgba(11,35,65,0.012))!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card.lx-hot .alert-number{color:var(--lx-ruby2)!important}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card.lx-hot .alert-icon{background:rgba(204,144,48,0.14)!important;border-color:rgba(208,150,57,0.35);color:var(--lx-ruby2)}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card.lx-live .alert-number{color:var(--lx-good)!important;font-size:13px!important;letter-spacing:.08em;padding:4px 10px;border-radius:999px;border:1px solid rgba(36,168,115,0.3)}
+html body #appScreen:not(#lx1):not(#lx2) #smartAlerts .alert-card.lx-live .alert-icon{color:var(--lx-good);background:rgba(36,168,115,0.1)!important;border-color:rgba(36,168,115,0.28)}
+
+/* lower lists */
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard>.grid-2{gap:18px!important}
+html body #appScreen:not(#lx1):not(#lx2) #view-dashboard .grid-2 .table{min-width:0!important;width:100%!important}
+
+@media (max-width:1180px){
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards,html body #appScreen:not(#lx1):not(#lx2) #smartAlerts,html body #appScreen:not(#lx1):not(#lx2) #actualPayoutDashboard:not(:empty){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"]{grid-row:auto}
+  html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero{flex-direction:column;align-items:stretch!important}
+  html body #appScreen:not(#lx1):not(#lx2) .quick-actions{min-width:0}
+}
+@media (max-width:760px){
+  html body #appScreen:not(#lx1):not(#lx2) .dashboard-hero{padding:20px!important}
+  html body #appScreen:not(#lx1):not(#lx2) .quick-actions{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  html body #appScreen:not(#lx1):not(#lx2) .quick-action{grid-template-columns:32px 1fr;min-height:58px;padding:10px!important;font-size:12.5px!important}
+  html body #appScreen:not(#lx1):not(#lx2) .quick-action .lx-qa-ico{width:32px;height:32px;border-radius:10px}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards{gap:10px!important}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat{min-height:118px;padding:14px!important}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat strong{font-size:24px!important}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards>[data-kpi="balances"]{padding:20px!important}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-kpi-go{display:none}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-flag{position:absolute;top:12px;inset-inline-end:12px;padding:0;width:10px;height:10px;font-size:0;border:0;background:transparent}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards .lx-flag::before{width:9px;height:9px}
+  html body #appScreen:not(#lx1):not(#lx2) #statsCards>.stat>.lx-kpi-head>span{font-size:12.5px!important;line-height:1.35}
+  html body #appScreen:not(#lx1):not(#lx2) #smartAlerts{grid-template-columns:1fr!important}
+}
+
+/* never let the page slide sideways on phones */
+html,html body{overscroll-behavior-x:none}
+html body #appScreen:not(#lx1):not(#lx2) .main{overflow-x:clip!important}
+
+/* =====================  STAGE 3 · TABLES & PHONE  ===================== */
+/* unified status badges: a coloured dot + tint, same language everywhere */
+html body:not(#lx1):not(#lx2):not(#lx3) .badge,html body:not(#lx1):not(#lx2):not(#lx3) .movement-badge{display:inline-flex!important;align-items:center;gap:6px;padding:4px 11px!important;font-size:11.5px!important;line-height:1.4;white-space:nowrap;border:1px solid transparent}
+html body :is(.badge-approved,.badge-rejected,.badge-pending,.badge-active,.badge-frozen,.badge-disabled,.badge-used,.movement-produce,.movement-consume)::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-active{background:rgba(36,168,115,0.12)!important;color:#198f5d!important;border-color:rgba(36,168,115,0.3)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-frozen{background:rgba(205,135,29,0.12)!important;color:#b67a20!important;border-color:rgba(205,135,29,0.32)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-disabled{background:rgba(194,46,55,0.1)!important;color:#c22e37!important;border-color:rgba(194,46,55,0.28)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .badge-used{background:rgba(25,46,143,0.1)!important;color:#192f8f!important;border-color:rgba(25,46,143,0.28)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .movement-badge{border-radius:999px!important;font-weight:600!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .movement-produce{background:rgba(36,168,115,0.12)!important;color:#198f5d!important;border-color:rgba(36,168,115,0.3)!important}
+html body:not(#lx1):not(#lx2):not(#lx3) .movement-consume{background:rgba(194,46,55,0.1)!important;color:#c22e37!important;border-color:rgba(194,46,55,0.28)!important}
+
+/* numbers */
+html body #appScreen:not(#lx1):not(#lx2) .table td.lx-num{white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums;direction:rtl}
+html body #appScreen:not(#lx1):not(#lx2) .table td.lx-neg{color:var(--lx-bad)!important}
+html body #appScreen:not(#lx1):not(#lx2) .table td.lx-pos{color:var(--lx-good)!important}
+
+/* desktop/tablet: long tables scroll inside their frame with a sticky header */
+@media (min-width:761px){
+  html body #appScreen:not(#lx1):not(#lx2) .view .table-wrap{max-height:calc(100vh - 190px);overflow:auto!important;overscroll-behavior:contain}
+  html body #appScreen:not(#lx1):not(#lx2) .table thead th{position:sticky!important;top:0;z-index:3;background:#f1f4f8!important;box-shadow:0 1px 0 var(--lx-line2)}
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr:nth-child(even) td{background:rgba(11,35,65,0.018)!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr:hover td{background:rgba(204,144,48,0.07)!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table td,html body #appScreen:not(#lx1):not(#lx2) .table th{padding-block:12px!important}
+}
+
+/* phone: table rows as proper cards */
+@media (max-width:760px){
+  html body #appScreen:not(#lx1):not(#lx2) .table.lx-ct tbody{display:grid!important;gap:12px!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table.lx-ct thead{display:none!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr{padding:6px 14px!important;margin:0!important}
+  /* long lists (hundreds of captains): only lay out the cards near the screen — keeps iPhones from freezing */
+  html body #appScreen:not(#lx1):not(#lx2) .table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 420px}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]{padding:10px 0!important;align-items:center;justify-content:space-between;border-bottom:1px dashed var(--lx-line)!important;font-size:13.5px}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]:last-child{border-bottom:0!important}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]::before{font-size:11.5px!important;font-weight:600!important}
+  /* first cell = card title */
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]:first-child{flex-direction:column;align-items:flex-start;gap:6px;padding:12px 0!important;border-bottom:1px solid var(--lx-line2)!important;font-size:15px}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label]:first-child::before{opacity:.6}
+  /* action cells: full-width button rows */
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label].lx-act{flex-direction:column;align-items:stretch;gap:8px}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label].lx-act .mini-actions{display:grid!important;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+  html body #appScreen:not(#lx1):not(#lx2) .table td[data-label].lx-act .btn{width:100%;min-height:40px;justify-content:center;font-size:12.5px!important}
+}
+
+/* phone bottom bar (shown by the app at ≤760px): floating glass bar with a central action */
+@media (max-width:760px){
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-bottom-nav{border-radius:24px!important;padding:6px!important;inset-inline:10px!important;bottom:calc(10px + env(safe-area-inset-bottom,0px))!important;width:auto!important;
+    grid-template-columns:repeat(5,1fr)!important;align-items:end}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn{display:flex!important;flex-direction:column;align-items:center;gap:3px;padding:7px 2px!important;border-radius:16px!important;font-size:11px!important;font-weight:600!important;position:relative;min-height:54px;transition:color .25s}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn .mobile-nav-icon{display:grid!important;place-items:center;width:34px;height:28px;border-radius:10px;background:transparent!important;font-size:0!important;transition:all .3s var(--lx-ease)}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn .mobile-nav-icon svg{width:20px;height:20px}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.active{color:#ffffff!important}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.active .mobile-nav-icon{background:rgba(214,151,41,0.18)!important;color:var(--lx-ruby2)!important;box-shadow:none!important}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.active::after{content:"";position:absolute;bottom:2px;width:4px;height:4px;border-radius:50%;background:var(--lx-ruby2);box-shadow:0 0 8px var(--lx-ruby2)}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.lx-fab .mobile-nav-icon{width:52px;height:52px;margin-top:-26px;border-radius:18px;color:#ffffff!important;
+    background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby) 55%,#d69729)!important;box-shadow:0 0 0 5px var(--lx-bg),0 16px 30px -8px rgba(214,151,41,0.9)!important}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.lx-fab .mobile-nav-icon svg{width:24px;height:24px}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-btn.lx-fab.active::after{display:none}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-badge{position:absolute!important;top:2px;inset-inline-start:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;display:grid;place-items:center;font-size:10px!important;font-weight:800;box-shadow:0 0 0 2px #0d2039}
+  html body:not(#lx1):not(#lx2):not(#lx3) .mobile-nav-badge.hidden{display:none!important}
+  html body #appScreen:not(#lx1):not(#lx2) .main{padding-bottom:110px!important}
+  /* keep the sound-effects pill off the bar */
+  html body #cm-sound{left:auto!important;right:12px!important;bottom:calc(88px + env(safe-area-inset-bottom,0px))!important;padding:7px 12px!important;font-size:11px!important}
+}
+@media (max-width:900px){
+  /* drawer */
+  html body #appScreen:not(#lx1):not(#lx2) .sidebar{width:min(320px,86vw)!important;border-radius:26px 0 0 26px!important;box-shadow:-30px 0 80px rgba(2,9,20,0.85)!important;transition:transform .45s cubic-bezier(.2,.9,.2,1)!important}
+  html body #appScreen:not(#lx1):not(#lx2) .sidebar .nav button{min-height:46px!important}
+}
+
+/* ---------- command palette ---------- */
+.lx-pal{position:fixed;inset:0;z-index:100000;display:none;align-items:flex-start;justify-content:center;padding:12vh 16px 16px;background:rgba(11,35,65,0.363);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.lx-pal.open{display:flex;animation:lxFade .18s ease}
+@keyframes lxFade{from{opacity:0}}
+.lx-pal-box{width:min(620px,100%);max-height:min(560px,76vh);display:flex;flex-direction:column;border-radius:24px;overflow:hidden;
+  background:linear-gradient(180deg,rgba(11,35,65,0.05),rgba(11,35,65,0.01) 30%),#f4f6f9;border:1px solid var(--lx-line2);
+  box-shadow:0 60px 140px -30px rgba(11,35,65,0.522),0 0 80px -30px rgba(204,144,48,0.45);animation:lxPop .25s var(--lx-ease);font-family:var(--lx-font);color:var(--lx-text)}
+.lx-pal-in{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--lx-line)}
+.lx-pal-in svg{width:20px;height:20px;color:var(--lx-ruby2);flex:none}
+html body:not(#lx1):not(#lx2):not(#lx3) .lx-pal .lx-pal-in input#lxPalInput{flex:1;min-width:0;width:auto!important;height:auto!important;min-height:0!important;margin:0!important;padding:4px 0!important;background:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;border-radius:0!important;color:#0b203c!important;font:500 17px var(--lx-font)!important}
+.lx-pal-in input::placeholder{color:var(--lx-dim)}
+.lx-pal-in kbd{font:600 11px var(--lx-font);padding:5px 8px;border-radius:7px;background:rgba(11,35,65,0.07);border:1px solid var(--lx-line2);color:var(--lx-muted);cursor:pointer}
+.lx-pal-list{overflow:auto;padding:8px;overscroll-behavior:contain}
+.lx-pal-grp{padding:10px 12px 5px;font-size:11px;font-weight:700;color:var(--lx-dim);letter-spacing:.04em}
+.lx-pal-item{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px;border-radius:14px;border:1px solid transparent;background:transparent;color:#143969;font:500 14.5px var(--lx-font);text-align:right;cursor:pointer}
+.lx-pal-item i{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:rgba(11,35,65,0.05);border:1px solid var(--lx-line);color:var(--lx-muted);font-style:normal}
+.lx-pal-item i svg{width:16px;height:16px}
+.lx-pal-item em{margin-inline-start:auto;font-style:normal;font-size:11px;color:var(--lx-dim)}
+.lx-pal-item mark{background:none;color:var(--lx-ruby2);font-weight:700}
+.lx-pal-item.on{background:linear-gradient(90deg,rgba(204,144,48,0.08),rgba(204,144,48,0.2));border-color:rgba(204,144,48,0.35);color:#0b203c}
+.lx-pal-item.on i{background:linear-gradient(135deg,var(--lx-ruby2),var(--lx-ruby-deep));color:#0b203c;border-color:transparent}
+.lx-pal-none{padding:34px 16px;text-align:center;color:var(--lx-muted)}
+.lx-pal-foot{display:flex;gap:16px;padding:10px 16px;border-top:1px solid var(--lx-line);font-size:11.5px;color:var(--lx-dim)}
+.lx-pal-foot b{font-weight:600;color:var(--lx-muted);padding:2px 6px;border-radius:6px;background:rgba(11,35,65,0.06);margin-inline-end:4px}
+
+/* the sidebar is always on screen above 900px (abshir-v326-responsive), so the menu button is only needed below that */
+@media (min-width:901px){html body #appScreen:not(#lx1):not(#lx2) .top-actions .mobile-menu{display:none!important}}
+@media (max-width:980px){
+  .lx-search-btn{min-width:0;width:42px;padding:0!important;justify-content:center}
+  html body #appScreen:not(#lx1):not(#lx2) .top-actions .lx-search-btn{display:inline-flex!important;width:42px;min-width:42px;height:42px;padding:0!important;justify-content:center}
+  .lx-search-btn span,.lx-search-btn kbd{display:none}
+  .lx-pal{padding-top:8vh}
+  .lx-pal-foot{display:none}
+}
+@media (max-width:760px){
+  html body #appScreen:not(#lx1):not(#lx2) .topbar #pageTitle{font-size:21px!important}
+  html body #appScreen:not(#lx1):not(#lx2) .top-actions #refreshBtn{padding-inline:12px!important}
+}
+@media (prefers-reduced-motion:reduce){
+  html body #appScreen:not(#lx1):not(#lx2) .view.active,html body #loginScreen:not(#lx1):not(#lx2) .login-card,html body #appScreen:not(#lx1):not(#lx2) .side-brand::after{animation:none!important}
+}
+
+/* ---- Safeer navy / white / gold ---- */
+html body #appScreen:not(#lx1):not(#lx2) .sidebar,html body:not(#lx1):not(#lx2):not(#lx3) .mobile-bottom-nav,html body #loginScreen:not(#lx1):not(#lx2){
+  --lx-bg:#0b1a2d;--lx-s1:#0d2038;--lx-s2:#0f243f;--lx-s3:#112847;
+  --lx-glass:rgba(14,33,59,0.74);
+  --lx-line:rgba(255,255,255,0.075);--lx-line2:rgba(255,255,255,0.13);--lx-line-ruby:rgba(214,151,41,0.4);
+  --lx-text:#eff2f6;--lx-muted:#9fa3a9;--lx-dim:#676a6f;
+  --lx-ruby:#d69729;--lx-ruby2:#deab54;--lx-ruby-deep:#143663;
+  --lx-gold:#e8c88e;--lx-good:#45d79c;--lx-bad:#f1d8a7;--lx-warn:#f3b65b;
+  --lx-r:18px;--lx-r-lg:24px;--lx-ease:cubic-bezier(.2,.8,.2,1);
+  --lx-font:'IBM Plex Sans Arabic','Cairo',system-ui,-apple-system,'Segoe UI',Tahoma,sans-serif;
+  --lx-display:'Reem Kufi','IBM Plex Sans Arabic','Cairo',sans-serif;
+}
+
+</style>
+<script id="admin-luxe-layout">
+(function(){
+  'use strict';
+  var NS='http://www.w3.org/2000/svg';
+  var P={
+    home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+    users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.4 3.4 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.5 3 5.2"/>',
+    down:'<path d="M3 7l6 6 4-4 8 8"/><path d="M21 11v6h-6"/>',
+    swap:'<path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 12 4 4-4 4"/><path d="M21 16H7"/>',
+    ticket:'<path d="M3 8a2 2 0 0 0 2-2h14a2 2 0 0 0 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 0-2 2H5a2 2 0 0 0-2-2v-2a2 2 0 0 0 0-4Z"/><path d="M14 6v12" stroke-dasharray="2 2.5"/>',
+    wallet:'<path d="M20 7V5a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15v12H5a2 2 0 0 1-2-2V6"/><path d="M16 14h.01"/>',
+    cash:'<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+    receipt:'<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2Z"/><path d="M9 8h6M9 12h6"/>',
+    undo:'<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    plus:'<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M12 8v8M8 12h8"/>',
+    boxes:'<path d="M12 3 3 7.5v9L12 21l9-4.5v-9Z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>',
+    chart:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+    list:'<path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
+    search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+    megaphone:'<path d="M3 11v3a1 1 0 0 0 1 1h3l7 4V6L7 10H4a1 1 0 0 0-1 1Z"/><path d="M18 9a4 4 0 0 1 0 6"/>',
+    wrench:'<path d="M14.7 6.3a4 4 0 0 0 5 5L22 13.6 13.6 22l-2.3-2.3a4 4 0 0 0-5-5L3 11.4 11.4 3Z" transform="scale(.9) translate(1.2 1.2)"/>',
+    userx:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5 1.4 0 2.6.3 3.7 1"/><path d="m16 15 5 5M21 15l-5 5"/>',
+    key:'<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M17 6l3 3M14.5 8.5l2 2"/>',
+    shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
+    shieldu:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><circle cx="12" cy="10.5" r="2.3"/><path d="M8.3 16.5c.8-1.6 2.1-2.4 3.7-2.4s2.9.8 3.7 2.4"/>',
+    usercog:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5"/><circle cx="18" cy="17" r="2.5"/><path d="M18 12.5v1.5M18 20v1.5M13.5 17H15M21 17h1.5"/>',
+    db:'<ellipse cx="12" cy="5.5" rx="8" ry="2.8"/><path d="M4 5.5v13c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8v-13"/><path d="M4 12c0 1.5 3.6 2.8 8 2.8s8-1.3 8-2.8"/>',
+    download:'<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/>',
+    upload:'<path d="M12 15V3M7 8l5-5 5 5"/><path d="M4 17v3h16v-3"/>',
+    pie:'<path d="M21 12A9 9 0 1 1 12 3v9Z"/><path d="M15 3.5A9 9 0 0 1 20.5 9H15Z"/>',
+    refresh:'<path d="M20 11a8 8 0 0 0-14.8-4M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.8 4M20 20v-4h-4"/>',
+    userplus:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M19 8v6M16 11h6"/>',
+    lock:'<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+    dots:'<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>'
+  };
+  var VIEW_ICON={dashboard:'home',captains:'users',captainDebts:'down',transfers:'swap',codes:'ticket',settlements:'wallet',
+    'captain-withdrawals':'cash','admin-withdrawals':'receipt','floor-refund':'undo',movements:'plus',inventory:'boxes',
+    'weekly-participants':'chart',transactions:'list','north-diagnostics':'search','push-broadcast':'bell','manual-broadcast':'megaphone',
+    maintenance:'wrench',unregistered:'userx','imported-login-repair':'key','green-settings':'shield','captain-admin-access':'shieldu',
+    'staff-users':'usercog',storage:'db'};
+  var ID_ICON={exportBalancesSidebarBtn:'download',lxOldScriptBtn:'upload',lxOldTransferBtn:'swap',groupLifetimeNav:'pie',monthlyFinanceNav:'pie'};
+  function svg(name){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(P[name]||P.list)+'</svg>'}
+  window.lxSvg=svg;
+
+  function viewOf(btn){
+    if(btn.dataset.view)return btn.dataset.view;
+    var m=/switchView\('([^']+)'/.exec(btn.getAttribute('onclick')||'');return m?m[1]:'';
+  }
+  function iconKey(btn){return ID_ICON[btn.id]||VIEW_ICON[viewOf(btn)]||''}
+
+  // Give every menu button a clean line icon (keeps its text, handler and badges).
+  var painting=false;
+  function paintIcons(){
+    var nav=document.querySelector('#sidebar .nav');if(!nav)return;
+    painting=true;
+    nav.querySelectorAll('button').forEach(function(btn){
+      var key=iconKey(btn);if(!key)return;
+      var first=btn.firstElementChild;
+      if(first&&first.tagName==='SPAN'&&first.getAttribute('data-lx-ico')===key)return;
+      if(first&&first.tagName==='SPAN'&&!first.classList.contains('nav-count')){first.innerHTML=svg(key);first.setAttribute('data-lx-ico',key);return}
+      var s=document.createElement('span');s.setAttribute('data-lx-ico',key);s.innerHTML=svg(key);
+      // finance-ui buttons carry an emoji at the start of their text: drop it visually.
+      if(btn.firstChild&&btn.firstChild.nodeType===3)btn.firstChild.nodeValue=btn.firstChild.nodeValue.replace(/^\s*📊\s*/,'');
+      btn.insertBefore(s,btn.firstChild);
+    });
+    painting=false;
+  }
+
+  // Remember which menu sections are open.
+  var OPEN_KEY='abshir_admin_nav_sections';
+  function restoreSections(){
+    var saved={};try{saved=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')}catch(e){}
+    document.querySelectorAll('#sidebar .nav details[data-lx-sec]').forEach(function(d){
+      var k=d.getAttribute('data-lx-sec');
+      if(Object.prototype.hasOwnProperty.call(saved,k)){if(saved[k])d.setAttribute('open','');else if(!d.querySelector('button.active'))d.removeAttribute('open')}
+      d.addEventListener('toggle',function(){
+        var s={};try{s=JSON.parse(localStorage.getItem(OPEN_KEY)||'{}')}catch(e){}
+        s[k]=d.open;try{localStorage.setItem(OPEN_KEY,JSON.stringify(s))}catch(e){}
+      });
+    });
+  }
+
+  // finance-ui.js adds its report buttons at runtime: place them in the money section / the "more" menu.
+  function placeInjected(){
+    var money=document.querySelector('#sidebar .nav details[data-lx-sec="money"]');
+    ['monthlyFinanceNav','groupLifetimeNav'].forEach(function(id){
+      var b=document.getElementById(id);
+      if(b&&money&&b.parentElement!==money)money.appendChild(b);
+    });
+    var sc=document.getElementById('monthlyFinanceShortcut'),menu=document.getElementById('lxMoreMenu');
+    if(sc&&menu&&sc.parentElement!==menu){menu.insertBefore(sc,menu.firstChild);sc.innerHTML=svg('pie')+' الموجودات والأرباح الشهرية'}
+  }
+
+  /* ---------------- "more" menu ---------------- */
+  function setupMore(){
+    var wrap=document.getElementById('lxMore'),btn=document.getElementById('lxMoreBtn');if(!wrap||!btn)return;
+    btn.addEventListener('click',function(e){e.stopPropagation();wrap.classList.toggle('open');btn.setAttribute('aria-expanded',wrap.classList.contains('open'))});
+    document.addEventListener('click',function(e){if(!wrap.contains(e.target))wrap.classList.remove('open')});
+    document.getElementById('lxMoreMenu').addEventListener('click',function(e){if(e.target.closest('button'))setTimeout(function(){wrap.classList.remove('open')},0)});
+  }
+
+  /* ---------------- command palette (Ctrl+K) ---------------- */
+  var pal,input,list,items=[],sel=0;
+  function norm(s){return String(s||'').toLowerCase().replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/\s+/g,' ').trim()}
+  function labelOf(btn){
+    var c=btn.cloneNode(true);c.querySelectorAll('span[data-lx-ico],.nav-count,svg').forEach(function(n){n.remove()});
+    return c.textContent.replace(/^[\s -㌀\uD800-\uDFFF️←-⇿⌀-➿＋⌂♟⌁▦≡▣]+/,'').replace(/\s+/g,' ').trim();
+  }
+  function available(btn){
+    if(btn.style.display==='none')return false;
+    var closed=[],d=btn.parentElement;
+    while(d&&d.id!=='sidebar'){if(d.tagName==='DETAILS'&&!d.open){closed.push(d);d.open=true}d=d.parentElement}
+    var ok=getComputedStyle(btn).display!=='none';
+    closed.forEach(function(x){x.open=false});
+    return ok;
+  }
+  function collect(){
+    var out=[];
+    document.querySelectorAll('#sidebar .nav button').forEach(function(btn){
+      if(!available(btn))return;
+      var sec=btn.closest('details[data-lx-sec]');var group=sec?sec.querySelector(':scope > summary').textContent.trim():'';
+      var badge=btn.querySelector('.nav-count:not(.hidden)');
+      out.push({label:labelOf(btn),group:group,icon:iconKey(btn)||'list',badge:badge?badge.textContent.trim():'',run:function(){btn.click();if(window.innerWidth<=980&&typeof window.closeMobileMenu==='function')try{window.closeMobileMenu()}catch(e){}}});
+    });
+    var acts=[
+      ['+ كابتن جديد','userplus',function(){window.openCaptainModal&&window.openCaptainModal()}],
+      ['تحديث البيانات','refresh',function(){var b=document.getElementById('refreshBtn');b&&b.click()}],
+      ['تصدير الأرصدة','download',function(){var b=document.getElementById('exportBalancesBtn');b&&b.click()}],
+      ['تغيير كلمة المرور','lock',function(){window.openPasswordModal&&window.openPasswordModal()}]
+    ];
+    acts.forEach(function(a){out.push({label:a[0],group:'إجراءات سريعة',icon:a[1],badge:'',run:a[2]})});
+    return out;
+  }
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+  function hl(label,q){
+    if(!q)return esc(label);
+    var n=norm(label),i=n.indexOf(q);
+    if(i<0||n.length!==label.toLowerCase().length)return esc(label);
+    return esc(label.slice(0,i))+'<mark>'+esc(label.slice(i,i+q.length))+'</mark>'+esc(label.slice(i+q.length));
+  }
+  var shown=[];
+  // Arabic word forms differ by long vowels (سحب / سحوبات): compare consonant skeletons as a fallback.
+  function skel(s){return s.replace(/[اويء]/g,'')}
+  function hit(h,w){if(h.indexOf(w)>=0)return true;var sw=skel(w);return sw.length>=2&&skel(h).indexOf(sw)>=0}
+  function render(){
+    var q=norm(input.value);
+    var words=q.split(' ').filter(Boolean);
+    shown=items.filter(function(it){var h=norm(it.label+' '+it.group);return words.every(function(w){return hit(h,w)})});
+    if(q)shown.sort(function(a,b){return (norm(a.label).indexOf(q)===0?0:1)-(norm(b.label).indexOf(q)===0?0:1)});
+    if(sel>=shown.length)sel=Math.max(0,shown.length-1);
+    if(!shown.length){list.innerHTML='<div class="lx-pal-none">ما في صفحة بهالاسم</div>';return}
+    var html='',last=null;
+    shown.forEach(function(it,i){
+      if(!q&&it.group!==last){html+='<div class="lx-pal-grp">'+esc(it.group)+'</div>';last=it.group}
+      html+='<button type="button" class="lx-pal-item'+(i===sel?' on':'')+'" data-i="'+i+'"><i>'+svg(it.icon)+'</i><span>'+hl(it.label,q)+'</span>'+(it.badge?'<em style="color:#0b203c;background:var(--lx-ruby);padding:2px 8px;border-radius:99px">'+esc(it.badge)+'</em>':(q?'<em>'+esc(it.group)+'</em>':''))+'</button>';
+    });
+    list.innerHTML=html;
+    var on=list.querySelector('.on');if(on)on.scrollIntoView({block:'nearest'});
+  }
+  function openPal(){
+    if(!pal)return;
+    var app=document.getElementById('appScreen');if(!app||app.classList.contains('hidden'))return;
+    items=collect();sel=0;input.value='';render();
+    pal.classList.add('open');document.documentElement.style.overflow='hidden';
+    setTimeout(function(){input.focus()},20);
+  }
+  function closePal(){if(!pal)return;pal.classList.remove('open');document.documentElement.style.overflow=''}
+  function choose(i){var it=shown[i];if(!it)return;closePal();setTimeout(it.run,30)}
+  window.lxOpenSearch=openPal;
+  function buildPal(){
+    pal=document.createElement('div');pal.className='lx-pal';pal.id='lxPalette';pal.setAttribute('role','dialog');pal.setAttribute('aria-label','بحث سريع');
+    pal.innerHTML='<div class="lx-pal-box"><div class="lx-pal-in">'+svg('search')+'<input id="lxPalInput" type="text" autocomplete="off" spellcheck="false" placeholder="اكتب اسم الصفحة… مثلاً: حوالات، جرد، سحب"><kbd data-close>Esc</kbd></div><div class="lx-pal-list" id="lxPalList"></div><div class="lx-pal-foot"><span><b>↑↓</b>تنقّل</span><span><b>Enter</b>فتح</span><span><b>Esc</b>إغلاق</span></div></div>';
+    document.body.appendChild(pal);
+    input=pal.querySelector('input');list=pal.querySelector('#lxPalList');
+    input.addEventListener('input',function(){sel=0;render()});
+    input.addEventListener('keydown',function(e){
+      if(e.key==='ArrowDown'){e.preventDefault();sel=Math.min(shown.length-1,sel+1);render()}
+      else if(e.key==='ArrowUp'){e.preventDefault();sel=Math.max(0,sel-1);render()}
+      else if(e.key==='Enter'){e.preventDefault();choose(sel)}
+      else if(e.key==='Escape'){e.preventDefault();closePal()}
+    });
+    list.addEventListener('click',function(e){var b=e.target.closest('.lx-pal-item');if(b)choose(+b.dataset.i)});
+    list.addEventListener('mousemove',function(e){var b=e.target.closest('.lx-pal-item');if(b&&+b.dataset.i!==sel){sel=+b.dataset.i;list.querySelectorAll('.lx-pal-item').forEach(function(x,i){x.classList.toggle('on',i===sel)})}});
+    pal.addEventListener('click',function(e){if(e.target===pal||e.target.closest('[data-close]'))closePal()});
+    document.addEventListener('keydown',function(e){
+      if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.key==='k'||e.key==='K'||e.code==='KeyK')){e.preventDefault();pal.classList.contains('open')?closePal():openPal();return}
+      if(e.key==='/'&&!pal.classList.contains('open')){var t=e.target;if(t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)))return;if(document.querySelector('.modal:not(.hidden)'))return;e.preventDefault();openPal()}
+    });
+  }
+
+  // Some pages have no title in the app's title map and show their internal key
+  // (e.g. "admin-withdrawals"): show the menu label instead.
+  function fixTitle(){
+    var h=document.getElementById('pageTitle');if(!h)return;
+    var key=h.textContent.trim();if(!/^[a-zA-Z-]+$/.test(key))return;
+    var btn=document.querySelector('#sidebar .nav button[data-view="'+key+'"]');
+    if(btn){var l=labelOf(btn);if(l&&l!==key)h.textContent=l}
+  }
+
+  /* ---------------- main page (stage 2): decorate what the app renders ---------------- */
+  function go(view){if(typeof window.goToView==='function')window.goToView(view)}
+  var KPI=[
+    [/إجمالي الأرصدة/,'balances','captains','wallet','','عرض أرصدة الكباتن'],
+    [/حوالات معلقة/,'pending','transfers','swap','alert','مراجعة الحوالات'],
+    [/المجم/,'frozen','captainDebts','down','warn','الأرصدة السالبة والصفرية'],
+    [/إجمالي الكباتن/,'captains','captains','users','','دليل الكباتن'],
+    [/النشطون/,'active','captains','shield','','دليل الكباتن'],
+    [/حركات واتساب/,'wa','inventory','megaphone','','الجرد والحركات'],
+    [/أرضيات/,'floor','weekly-participants','chart','','المتفاعلون والأرضية'],
+    [/الإنتاج الأسبوعي/,'prod','transactions','boxes','','سجل الحركات']
+  ];
+  var deco=false;
+  function decorateStats(){
+    var box=document.getElementById('statsCards');if(!box)return;
+    deco=true;
+    box.querySelectorAll(':scope > .stat').forEach(function(card){
+      var label=card.querySelector(':scope > span');if(!label)return;
+      var text=label.textContent;
+      for(var i=0;i<KPI.length;i++){
+        var k=KPI[i];if(!k[0].test(text))continue;
+        if(card.getAttribute('data-kpi')!==k[1]){
+          card.setAttribute('data-kpi',k[1]);card.setAttribute('data-go',k[2]);if(k[4])card.setAttribute('data-tone',k[4]);
+          card.setAttribute('role','button');card.tabIndex=0;card.setAttribute('aria-label',text.trim()+' — '+k[5]);
+        }
+        // strip leading emoji from the label (floor/production cards)
+        var first=label.firstChild;
+        if(first&&first.nodeType===3){var clean=first.nodeValue.replace(/^[\s\uD800-\uDFFF☀-➿️]+/,'');if(clean!==first.nodeValue)first.nodeValue=clean}
+        if(!card.querySelector('.lx-kpi-head')){
+          var head=document.createElement('div');head.className='lx-kpi-head';
+          var ico=document.createElement('i');ico.className='lx-kpi-ico';ico.innerHTML=svg(k[3]);
+          card.insertBefore(head,label);head.appendChild(ico);head.appendChild(label);
+        }
+        if(!card.querySelector('.lx-kpi-go')){var g=document.createElement('em');g.className='lx-kpi-go';g.textContent=k[5]+' ←';card.appendChild(g)}
+        var strong=card.querySelector('strong'),n=strong?Number(strong.getAttribute('data-count')):0;
+        var hot=(k[1]==='pending'||k[1]==='frozen')&&n>0;
+        card.classList.toggle('lx-hot',hot);
+        var flag=card.querySelector('.lx-flag');
+        if(hot&&!flag){flag=document.createElement('em');flag.className='lx-flag';flag.textContent=k[1]==='pending'?'بانتظارك':'تحتاج شحن';card.querySelector('.lx-kpi-head').appendChild(flag)}
+        if(!hot&&flag)flag.remove();
+        break;
+      }
+    });
+    deco=false;
+  }
+  var QA={openCaptainModal:'userplus',inventory:'boxes',transfers:'swap',settlements:'wallet',movements:'plus',transactions:'list'};
+  function decorateQuick(){
+    document.querySelectorAll('#view-dashboard .quick-action').forEach(function(b){
+      if(b.querySelector('.lx-qa-ico'))return;
+      var on=b.getAttribute('onclick')||'',m=/goToView\('([^']+)'/.exec(on),key=m?QA[m[1]]:(/openCaptainModal/.test(on)?QA.openCaptainModal:'');
+      if(!key)return;var i=document.createElement('i');i.className='lx-qa-ico';i.innerHTML=svg(key);b.insertBefore(i,b.firstChild);
+    });
+  }
+  var ALERT_ICON={transfers:'bell',captains:'down',codes:'ticket','system-health':'refresh'};
+  function decorateAlerts(){
+    var box=document.getElementById('smartAlerts');if(!box)return;
+    deco=true;
+    box.querySelectorAll('.alert-card').forEach(function(c){
+      var m=/goToView\('([^']+)'/.exec(c.getAttribute('onclick')||''),view=m?m[1]:'';
+      var icon=c.querySelector('.alert-icon'),num=c.querySelector('.alert-number');
+      if(view==='system-health'){c.classList.add('lx-live');if(num&&!/LIVE/.test(num.textContent))c.classList.remove('lx-live');return}
+      if(icon&&ALERT_ICON[view]&&!icon.querySelector('svg'))icon.innerHTML=svg(ALERT_ICON[view]);
+      var n=num?Number(num.textContent.trim()):0;
+      c.classList.toggle('lx-hot',(view==='transfers'||view==='captains')&&n>0);
+    });
+    deco=false;
+  }
+  function setupDashboard(){
+    var stats=document.getElementById('statsCards'),alerts=document.getElementById('smartAlerts'),view=document.getElementById('view-dashboard');
+    if(!stats||!view)return;
+    stats.addEventListener('click',function(e){var c=e.target.closest('.stat[data-go]');if(c)go(c.getAttribute('data-go'))});
+    stats.addEventListener('keydown',function(e){if(e.key!=='Enter'&&e.key!==' ')return;var c=e.target.closest('.stat[data-go]');if(c){e.preventDefault();go(c.getAttribute('data-go'))}});
+    view.addEventListener('click',function(e){if(e.target.closest('#actualPayoutDashboard'))go('settlements')});
+    decorateStats();decorateQuick();decorateAlerts();
+    if(window.MutationObserver){
+      new MutationObserver(function(){if(!deco)decorateStats()}).observe(stats,{childList:true});
+      if(alerts)new MutationObserver(function(){if(!deco)decorateAlerts()}).observe(alerts,{childList:true});
+    }
+  }
+
+  /* ---------------- stage 3: number cells + phone bar ---------------- */
+  var MONEY=/^[−\-+]?\s?\d[\d.,٬]*\s*د\.أ$/;
+  function decorateNumbers(){
+    var root=document.querySelector('#appScreen .view.active');if(!root)return;
+    root.querySelectorAll('.table').forEach(function(t){
+      var ct=!!t.querySelector('td[data-label]');if(t.classList.contains('lx-ct')!==ct)t.classList.toggle('lx-ct',ct);
+    });
+    root.querySelectorAll('.table td[data-label]').forEach(function(td){
+      var a=!!td.querySelector('.btn');if(td.classList.contains('lx-act')!==a)td.classList.toggle('lx-act',a);
+    });
+    root.querySelectorAll('.table td').forEach(function(td){
+      if(td.childElementCount)return;
+      var s=td.textContent.trim();
+      if(!MONEY.test(s)){if(td.classList.contains('lx-num'))td.classList.remove('lx-num','lx-neg','lx-pos');return}
+      var neg=/^[−\-]/.test(s),pos=/^\+/.test(s),cl=td.classList;
+      if(!cl.contains('lx-num'))cl.add('lx-num');
+      if(cl.contains('lx-neg')!==neg)cl.toggle('lx-neg',neg);
+      if(cl.contains('lx-pos')!==pos)cl.toggle('lx-pos',pos);
+    });
+  }
+  // status badges already carry a coloured dot: drop the leading emoji some of them have (🟢 / 🚕)
+  function cleanBadges(){
+    document.querySelectorAll('#appScreen .badge').forEach(function(b){
+      var t=b.firstChild;if(!t||t.nodeType!==3)return;
+      var c=t.nodeValue.replace(/^\s*(?:🟢|🚕)️?\s*/,'');if(c!==t.nodeValue)t.nodeValue=c;
+    });
+  }
+  var numTimer=0;
+  function queueNumbers(){if(numTimer)return;numTimer=setTimeout(function(){numTimer=0;decorateNumbers();cleanBadges()},120)}
+  var MOB={dashboard:'home',captains:'users',movements:'plus',transfers:'swap',more:'dots'};
+  function decorateMobileNav(){
+    document.querySelectorAll('.mobile-nav-btn').forEach(function(b){
+      var key=b.dataset.mobileView||(b.hasAttribute('data-mobile-more')?'more':'');
+      var ico=b.querySelector('.mobile-nav-icon');if(!ico||!MOB[key]||ico.querySelector('svg'))return;
+      ico.innerHTML=key==='more'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>':svg(MOB[key]);
+      if(key==='movements')b.classList.add('lx-fab');
+    });
+  }
+
+  /* phone "المزيد" button: an older outside-click handler closed the drawer in the same tap, leaving only the dark backdrop */
+  function fixMobileMore(){
+    document.querySelectorAll('[data-mobile-more]').forEach(function(b){
+      b.addEventListener('click',function(e){e.stopPropagation()});
+    });
+    var sb=document.getElementById('sidebar'),ov=document.getElementById('menuOverlay');
+    if(!sb||!window.MutationObserver)return;
+    new MutationObserver(function(){
+      if(sb.classList.contains('open'))return;
+      if(ov&&ov.classList.contains('show'))ov.classList.remove('show');
+      if(document.body.style.overflow==='hidden'&&!document.querySelector('.modal:not(.hidden)'))document.body.style.overflow='';
+    }).observe(sb,{attributes:true,attributeFilter:['class']});
+  }
+
+  function init(){
+    fixMobileMore();
+    paintIcons();restoreSections();placeInjected();setupMore();buildPal();fixTitle();setupDashboard();
+    decorateMobileNav();decorateNumbers();
+    var main=document.querySelector('#appScreen .main');
+    if(main&&window.MutationObserver){
+      new MutationObserver(queueNumbers).observe(main,{childList:true,subtree:true});
+      // a table drawn while its page was hidden is decorated when the page is opened
+      var viewMo=new MutationObserver(function(list){for(var i=0;i<list.length;i++){if(list[i].target.classList.contains('active')){queueNumbers();return}}});
+      main.querySelectorAll('.view').forEach(function(v){viewMo.observe(v,{attributes:true,attributeFilter:['class']})});
+    }
+    var title=document.getElementById('pageTitle');
+    if(title&&window.MutationObserver)new MutationObserver(fixTitle).observe(title,{childList:true,characterData:true,subtree:true});
+    var nav=document.querySelector('#sidebar .nav'),top=document.querySelector('#appScreen .top-actions');
+    if(window.MutationObserver){
+      var mo=new MutationObserver(function(){if(painting)return;paintIcons();placeInjected()});
+      if(nav)mo.observe(nav,{childList:true,subtree:true});
+      if(top)mo.observe(top,{childList:true});
+    }
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
 </body>
 </html>
