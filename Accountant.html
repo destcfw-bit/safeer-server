@@ -7853,10 +7853,13 @@ html body #appScreen:not(#lx1):not(#lx2) .sidebar,html body:not(#lx1):not(#lx2):
   /* ---------------- stage 3: number cells + phone bar ---------------- */
   var MONEY=/^[−\-+]?\s?\d[\d.,٬]*\s*د\.أ$/;
   function decorateNumbers(){
-    var root=document.querySelector('#appScreen .view.active');if(!root)return;
-    root.querySelectorAll('.table').forEach(function(t){
-      var ct=!!t.querySelector('td[data-label]');if(t.classList.contains('lx-ct')!==ct)t.classList.toggle('lx-ct',ct);
+    // card layout: every table, whichever page is open (a page restored on reload or drawn while hidden still gets it)
+    document.querySelectorAll('#appScreen .table').forEach(function(t){
+      var ct=!!t.querySelector('td[data-label]');if(t.classList.contains('lx-ct')===ct)return;
+      t.classList.toggle('lx-ct',ct);
+      if(ct)t.querySelectorAll('td[data-label]').forEach(function(td){if(td.querySelector('.btn'))td.classList.add('lx-act')});
     });
+    var root=document.querySelector('#appScreen .view.active');if(!root)return;
     root.querySelectorAll('.table td[data-label]').forEach(function(td){
       var a=!!td.querySelector('.btn');if(td.classList.contains('lx-act')!==a)td.classList.toggle('lx-act',a);
     });
