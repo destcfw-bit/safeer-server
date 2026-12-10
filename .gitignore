@@ -8,3 +8,5 @@ backups/
 *.dump
 
 !payout-schema.sql
+
+!weekly-floors.sql

@@ -26,8 +26,9 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الخميس 8 مساءً بتوقيت الأردن: تصنيف آخر 7 أيام وخصم الأرضية ثم حجز المستحقات. قائمة الدفع يوم الجمعة. المنتج يتحفظ له دينار، والمختلط 30%، والحد الأدنى للتحويل 5 دنانير.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، حسب قانون القروب وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع يوم الجمعة. المنتج يتحفظ له دينار، والمختلط 30%، والحد الأدنى للتحويل 5 دنانير.'),status,cards);
  let currentRows=[],busy=false,lastToken='',dashboard;
+ const floorStatus=el('p');if(!captainPage)panel.append(floorStatus);
  function renderCards(target,data,profit=false){
   target.replaceChildren();for(const [name,value] of [['الرصيد الإجمالي',data.total],['الرصيد المحجوز',data.reserved],['المتاح للاستهلاك',data.available],...(profit?[['صافي الربح الفعلي المسجل',data.actualProfit]]:[])]){
    const card=el('article',null,'payout-card');card.append(el('span',name),el('strong',value==null?'يحتاج مطابقة':cash(value)));target.append(card);
@@ -88,7 +89,7 @@
   try{
    const data=await api(captainPage?'/api/captain/automatic-payouts':'/api/automatic-payouts');currentRows=data.rows;renderRows();
    if(captainPage){renderCards(cards,data);mode.value=data.mode;message(data.notifications?.[0]?.body||'الرصيد والمستحقات محدثة')}
-   else{const summary=await api('/api/automatic-payouts/dashboard');renderCards(cards,summary);renderCards(dashboard,summary,true);message('عدد الحوالات المحجوزة: '+currentRows.filter(r=>r.status==='reserved').length)}
+   else{const summary=await api('/api/automatic-payouts/dashboard');renderCards(cards,summary);renderCards(dashboard,summary,true);const fees=await api('/api/automatic-payouts/floors');floorStatus.textContent=fees.run?'أرضية الأربعاء 12 الظهر — أسبوع '+fees.run.period_key+' | تم الخصم: '+fees.run.applied_count+' | موجودة سابقًا: '+fees.run.existing_count+' | تحتاج مراجعة: '+(Number(fees.run.pending_count)+Number(fees.run.conflict_count)):'أرضية الأربعاء 12 الظهر: لم تكتمل المعالجة بعد.';message('عدد الحوالات المحجوزة: '+currentRows.filter(r=>r.status==='reserved').length)}
   }catch(e){message(e.message)}finally{busy=false}
  }
  document.querySelector('[data-view="settlements"]')?.addEventListener('click',refresh);
