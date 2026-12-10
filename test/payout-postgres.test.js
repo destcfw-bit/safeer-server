@@ -70,8 +70,8 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
   assert.equal(snapshot('producer').classification,'PRODUCER');assert.equal(snapshot('producer').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('producer').floorCharged,'0.000');
   assert.equal(snapshot('mixed').classification,'MIXED');assert.equal(snapshot('mixed').proposedAmount,safeer?'6.300':'6.475');
   assert.equal(snapshot('consumer').classification,'CONSUMER');assert.equal(snapshot('consumer').proposedAmount,'0.000');assert.equal(snapshot('consumer').floorCharged,'0.000');
-  for(const name of ['inactive','negative','frozen','disabled','accumulate','old-request','old-settlement','below'])assert.equal(snapshot(name).proposedAmount,'0.000',name);
-  assert.equal(snapshot('minimum').proposedAmount,'5.000');assert.equal(snapshot('mixed-minimum').proposedAmount,'5.000');assert.equal(snapshot('rounding').proposedAmount,'7.000');
+  for(const name of ['inactive','negative','frozen','disabled','accumulate','old-request','old-settlement'])assert.equal(snapshot(name).proposedAmount,'0.000',name);
+  assert.equal(snapshot('below').proposedAmount,'4.999');assert.equal(snapshot('minimum').proposedAmount,'5.000');assert.equal(snapshot('mixed-minimum').proposedAmount,'5.000');assert.equal(snapshot('rounding').proposedAmount,'7.000');
   assert.equal(snapshot('late-income').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('late-spend').proposedAmount,safeer?'7.000':'6.250');
   assert.equal(snapshot('existing-floor').floorCharged,'0.000');assert.equal(snapshot('missing-cliq').requiresPayoutDetails,true);
   assert.equal((await db.query("SELECT COUNT(*)::int n FROM ledger_entries WHERE captain_id=$1 AND metadata->>'type'='WEEKLY_FLOOR'",[cap['existing-floor']])).rows[0].n,1);

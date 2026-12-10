@@ -82,3 +82,9 @@ CREATE TRIGGER automatic_payout_balance_guard BEFORE INSERT OR UPDATE OR DELETE 
 
 -- Existing reservations must be checked against the earned-only funding basis.
 ALTER TABLE automatic_payout_items ADD COLUMN IF NOT EXISTS funding_version INTEGER NOT NULL DEFAULT 1;
+
+-- Producer: any positive earned excess over retained 1 JOD. Mixed minimum stays 5.
+ALTER TABLE automatic_payout_items DROP CONSTRAINT IF EXISTS automatic_payout_items_amount_check;
+ALTER TABLE automatic_payout_items DROP CONSTRAINT IF EXISTS automatic_payout_class_amount_check;
+ALTER TABLE automatic_payout_items ADD CONSTRAINT automatic_payout_class_amount_check
+ CHECK(amount>0 AND (classification='PRODUCER' OR amount>=5));
