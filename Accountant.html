@@ -2278,6 +2278,11 @@ body{overflow-x:hidden}
 <section id="view-weekly-participants" class="view" dir="rtl"><div id="weeklyParticipantsPanel" class="panel" style="display:block;width:100%;max-width:none;max-height:none;overflow:visible;padding:20px">
   <div style="display:flex;justify-content:space-between;align-items:center"><strong>📊 المتفاعلون على الطلبات</strong><button id="weeklyParticipantsClose" type="button" class="btn btn-soft">العودة للرئيسية</button></div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:16px 0"><label for="weeklyParticipantsWeek" style="font-weight:700">📅 اختر الأسبوع</label><input id="weeklyParticipantsWeek" type="date" class="input" style="width:auto;max-width:210px"><button id="weeklyParticipantsPrevious" type="button" class="btn btn-soft">⬅️ الأسبوع السابق</button><button id="weeklyParticipantsCurrent" type="button" class="btn btn-soft">الأسبوع الحالي</button></div><p id="weeklyParticipantsSummary">جارٍ تحميل التقرير...</p>
+  <div id="weeklyParticipantsFilters" style="display:flex;gap:10px;flex-wrap:wrap;margin:14px 0" role="group" aria-label="تصفية المتفاعلين حسب خصم الأرضية">
+    <button id="weeklyParticipantsAll" type="button" class="btn btn-primary" aria-pressed="true" disabled>الكل</button>
+    <button id="weeklyParticipantsUncharged" type="button" class="btn btn-soft" aria-pressed="false" disabled>المتفاعلون بدون خصم أرضية</button>
+  </div>
+  <p id="weeklyParticipantsFilterSummary" role="status" aria-live="polite" style="font-size:13px;line-height:1.8"></p>
   <div id="weeklyParticipantsRows"></div>
   <button id="weeklyParticipantsRefresh" type="button">🔄 تحديث</button>
 </div></section>
@@ -3865,24 +3870,39 @@ body{overflow-x:hidden}
  const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=v=>(Number(v)||0).toFixed(3);
  const date=v=>new Date(v).toLocaleString('ar-JO',{timeZone:'Asia/Amman'});
- const lines=d.rows.map((r,i)=>'<tr><td>'+(i+1)+'</td><td>'+h(date(r.created_at))+'</td><td><b>'+h(r.description||r.entry_type)+'</b><small>'+h(r.entry_type)+' · '+h(r.reference_id||'')+'</small></td><td class="pos">'+(r.amount>0?money(r.amount):'—')+'</td><td class="neg">'+(r.amount<0?money(-r.amount):'—')+'</td><td>'+money(r.running_balance)+'</td></tr>').join('');
- const css='*{box-sizing:border-box}body{font:12px Tahoma,Arial;direction:rtl;margin:0;background:#eef1f5;color:#243047}.page{max-width:980px;margin:20px auto;background:white;padding:30px;box-shadow:0 8px 30px #0002}.head{display:flex;align-items:center;justify-content:space-between;border-bottom:4px solid #08758d;padding-bottom:16px}.brand{display:flex;align-items:center;gap:15px}.brand img{width:76px;height:76px;object-fit:contain}h1{color:#08758d;margin:0}h2{font-size:17px;margin:26px 0 12px}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.card{border:1px solid #dce3ed;border-top:3px solid #08758d;padding:14px;border-radius:10px;background:#fafbfd}.card small{display:block;color:#6d788a}.card strong{display:block;font-size:19px;margin-top:6px}.info{display:flex;gap:20px;flex-wrap:wrap;padding:15px;background:#f4f7fa;border-radius:10px;margin-top:20px}table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:10px}th{background:#08758d;color:white;padding:10px 6px;text-align:right}td{padding:9px 6px;border-bottom:1px solid #e3e7ed;overflow-wrap:anywhere;vertical-align:top}td small{display:block;color:#788396;font-size:9px}tbody tr:nth-child(even){background:#f8fafc}th:nth-child(1){width:5%}th:nth-child(2){width:19%}th:nth-child(3){width:40%}th:nth-child(n+4){width:12%}.pos{color:#148453}.neg{color:#b33546}.actions{max-width:980px;margin:15px auto;text-align:left}.actions button{background:#08758d;color:white;border:0;border-radius:9px;padding:12px 22px;font-weight:bold}.foot{margin-top:22px;border-top:1px solid #ddd;padding-top:12px;color:#667} @page{size:A4;margin:12mm}@media print{body{background:white}.actions{display:none}.page{margin:0;padding:0;box-shadow:none;max-width:none}thead{display:table-header-group}tr,.card{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@media(max-width:650px){.page{padding:12px}.cards{grid-template-columns:repeat(2,1fr)}.head img{width:52px!important;height:52px!important}table{font-size:9px}}';
- win.document.open();win.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كشف حساب '+h(d.captain.name)+'</title><style>'+css+'</style></head><body><div class="actions"><button onclick="window.print()">⬇️ حفظ PDF / طباعة</button></div><div class="page"><div class="head"><div class="brand"><img src="/assets/safeer-official-logo.png"><div><h1>السفير</h1><b>كشف حساب مالي تفصيلي</b></div></div><span>تاريخ الإصدار: '+h(date(new Date()))+'</span></div><div class="info"><b>الكابتن: '+h(d.captain.name)+'</b><span>الهاتف: '+h(d.captain.phone)+'</span><span>الفترة: '+h(d.from||'البداية')+' — '+h(d.to||'الآن')+'</span></div><h2>ملخص الحساب</h2><div class="cards">'+[['الرصيد الافتتاحي',d.opening_balance],['إجمالي له (+)',d.totals.credit],['إجمالي عليه (−)',d.totals.debit],['الرصيد النهائي',d.closing_balance]].map(x=>'<div class="card"><small>'+x[0]+'</small><strong>'+money(x[1])+' د.أ</strong></div>').join('')+'</div><h2>تفاصيل الحركات ('+d.rows.length+')</h2><table><thead><tr><th>#</th><th>التاريخ</th><th>الحركة والمرجع</th><th>له</th><th>عليه</th><th>الرصيد</th></tr></thead><tbody>'+ (lines||'<tr><td colspan="6">لا توجد حركات خلال الفترة</td></tr>')+'</tbody></table><div class="foot">كشف صادر عن نظام السفير · المبالغ بالدينار الأردني</div></div></body></html>');win.document.close();
+ const types={PRODUCTION:'إنتاج',CONSUMPTION:'استهلاك',RECHARGE:'شحن رصيد',WITHDRAWAL:'تحويل مستحقات',WEEKLY_DEDUCTION:'أرضية أسبوعية',REVERSAL:'استرجاع / إلغاء حركة',CLEAN_START_RESET:'إعادة ضبط الرصيد',MANUAL_CREDIT:'إضافة يدوية',MANUAL_DEBIT:'خصم يدوي'};
+ const lines=d.rows.map((r,i)=>'<tr><td data-label="#">'+(i+1)+'</td><td data-label="التاريخ">'+h(date(r.created_at))+'</td><td data-label="الحركة والمرجع"><b>'+h(r.description||types[r.entry_type]||r.entry_type)+'</b><small>'+h(types[r.entry_type]||r.entry_type)+' · '+h(r.reference_id||'')+'</small></td><td class="pos" data-label="إضافة (+)">'+(r.amount>0?money(r.amount):'—')+'</td><td class="neg" data-label="خصم (−)">'+(r.amount<0?money(-r.amount):'—')+'</td><td data-label="رصيده قبل">'+money(r.balance_before)+'</td><td data-label="رصيده بعد"><b>'+money(r.running_balance)+'</b></td></tr>').join('');
+ const css='*{box-sizing:border-box}body{font:12px Tahoma,Arial;direction:rtl;margin:0;background:#eef1f5;color:#243047}.page{max-width:980px;margin:20px auto;background:white;padding:30px;box-shadow:0 8px 30px #0002}.head{display:flex;align-items:center;justify-content:space-between;border-bottom:4px solid #2688ca;padding-bottom:16px}.brand{display:flex;align-items:center;gap:15px}.brand img{width:76px;height:76px;object-fit:contain}h1{color:#2688ca;margin:0}h2{font-size:17px;margin:26px 0 12px}.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}.card{border:1px solid #dce3ed;border-top:3px solid #2688ca;padding:14px;border-radius:10px;background:#fafbfd}.card small{display:block;color:#6d788a}.card strong{display:block;font-size:19px;margin-top:6px}.info{display:flex;gap:20px;flex-wrap:wrap;padding:15px;background:#f4f7fa;border-radius:10px;margin-top:20px}.statement-table-wrap{overflow-x:auto}table{width:100%;min-width:700px;border-collapse:collapse;table-layout:fixed;font-size:11px}th{background:#2688ca;color:white;padding:10px 6px;text-align:right}td{padding:9px 6px;border-bottom:1px solid #e3e7ed;overflow-wrap:anywhere;vertical-align:top}td small{display:block;color:#788396;font-size:9px}tbody tr:nth-child(even){background:#f8fafc}th:nth-child(1){width:4%}th:nth-child(2){width:18%}th:nth-child(3){width:32%}th:nth-child(n+4){width:11.5%}.pos{color:#148453}.neg{color:#b33546}.actions{max-width:980px;margin:15px auto;text-align:left}.actions button{background:#2688ca;color:white;border:0;border-radius:9px;padding:12px 22px;font-weight:bold}.foot{margin-top:22px;border-top:1px solid #ddd;padding-top:12px;color:#667} @page{size:A4;margin:12mm}@media print{body{background:white}.actions{display:none}.page{margin:0;padding:0;box-shadow:none;max-width:none}table{min-width:0}.statement-table-wrap{overflow:visible}thead{display:table-header-group}tr,.card{break-inside:avoid}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}@media screen and (max-width:650px){.page{padding:12px}.cards{grid-template-columns:repeat(2,1fr)}.head img{width:52px!important;height:52px!important}.statement-table-wrap{overflow:visible}table,tbody{display:block;min-width:0}thead{display:none}tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;border:1px solid #dce3ed;border-radius:12px;padding:12px;margin:12px 0;background:#fff!important}td{display:block;font-size:13px;padding:8px;border:0}td::before{content:attr(data-label);display:block;color:#6d788a;font-size:11px;margin-bottom:6px;font-weight:normal}td:nth-child(1){display:none}td:nth-child(2),td:nth-child(3),td[colspan]{grid-column:1/-1}td:nth-child(6),td:nth-child(7){background:#f4f7fa;border-radius:8px;font-size:15px;font-weight:bold}}';
+ win.document.open();win.document.write('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كشف حساب '+h(d.captain.name)+'</title><style>'+css+'</style></head><body><div class="actions"><button onclick="window.print()">⬇️ حفظ PDF / طباعة</button></div><div class="page"><div class="head"><div class="brand"><img src="/assets/safeer-official-logo.png"><div><h1>السفير</h1><b>كشف حساب مالي تفصيلي</b></div></div><span>تاريخ الإصدار: '+h(date(new Date()))+'</span></div><div class="info"><b>الكابتن: '+h(d.captain.name)+'</b><span>الهاتف: '+h(d.captain.phone)+'</span><span>الفترة: '+h(d.from||'البداية')+' — '+h(d.to||'الآن')+'</span></div><h2>ملخص الحساب</h2><div class="cards">'+[['رصيده قبل بداية الفترة',d.opening_balance],['إجمالي الإضافات (+)',d.totals.credit],['إجمالي الخصومات (−)',d.totals.debit],['رصيده بنهاية الفترة',d.closing_balance],['رصيده الحالي الآن',d.current_balance??d.closing_balance]].map(x=>'<div class="card"><small>'+x[0]+'</small><strong>'+money(x[1])+' د.أ</strong></div>').join('')+'</div><p>الرصيد قبل الفترة + الإضافات − الخصومات = رصيد نهاية الفترة. الرصيد الحالي يشمل الحركات حتى الآن.</p><h2>تفاصيل الحركات ('+d.rows.length+')</h2><p>جميع المبالغ بالدينار الأردني — وقت الحركة بتوقيت الأردن.</p><div class="statement-table-wrap"><table><thead><tr><th>#</th><th>التاريخ</th><th>الحركة والمرجع</th><th>إضافة (+)</th><th>خصم (−)</th><th>رصيده قبل</th><th>رصيده بعد</th></tr></thead><tbody>'+ (lines||'<tr><td colspan="7">لا توجد حركات خلال الفترة</td></tr>')+'</tbody></table></div><div class="foot">كشف صادر عن نظام السفير · المبالغ بالدينار الأردني</div></div></body></html>');win.document.close();
 }
 async function openCaptainStatement(id){
-  const from=prompt('تاريخ البداية YYYY-MM-DD (فارغ = كل الفترات)','');
-  if(from===null)return;
-  const to=prompt('تاريخ النهاية YYYY-MM-DD (فارغ = حتى الآن)','');
-  if(to===null)return;
-  const win=window.open('','_blank');
-  if(!win)return alert('يرجى السماح بالنوافذ المنبثقة');
+ const jordanDate=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const today=new Date(jordanDate+'T12:00:00Z');today.setUTCDate(today.getUTCDate()-((today.getUTCDay()+2)%7));
+ const dialog=document.createElement('dialog');dialog.id='captainStatementDates';
+ dialog.style.cssText='width:min(92vw,440px);max-height:90vh;overflow:auto;background:#0d2038;color:#f6f2ef;border:1px solid #ffffff33;border-radius:18px;padding:22px;direction:rtl;font-family:inherit;font-size:14px;line-height:1.6;box-sizing:border-box';
+ dialog.innerHTML='<form><h3 style="margin-top:0">كشف حساب تفصيلي</h3><p>اختر الأيام المطلوبة؛ تاريخ النهاية مشمول بالكامل بتوقيت الأردن.</p><label for="captainStatementFrom">من تاريخ</label><input id="captainStatementFrom" type="date" required style="display:block;width:100%;box-sizing:border-box;margin:8px 0 16px;padding:12px;background:#0f243f!important;color:#fff!important;border:1px solid #ffffff33!important;border-radius:10px;color-scheme:dark;font-size:16px"><label for="captainStatementTo">إلى تاريخ</label><input id="captainStatementTo" type="date" required style="display:block;width:100%;box-sizing:border-box;margin:8px 0 16px;padding:12px;background:#0f243f!important;color:#fff!important;border:1px solid #ffffff33!important;border-radius:10px;color-scheme:dark;font-size:16px"><p id="captainStatementDateError" role="alert" style="color:#ff9cae"></p><div style="display:flex;gap:10px;flex-wrap:wrap"><button type="submit" class="btn btn-primary">عرض الكشف</button><button type="button" class="btn btn-soft" id="captainStatementDatesCancel" style="background:#0f243f!important;color:#fff!important;border:1px solid #ffffff33!important">إلغاء</button></div></form>';
+ const from=dialog.querySelector('#captainStatementFrom'),to=dialog.querySelector('#captainStatementTo'),error=dialog.querySelector('#captainStatementDateError'),submit=dialog.querySelector('[type="submit"]');
+ from.value=today.toISOString().slice(0,10);to.value=jordanDate;from.max=jordanDate;to.max=jordanDate;
+ from.oninput=to.oninput=()=>{error.textContent=''};
+ let controller=null,preview=null,finished=false;
+ dialog.addEventListener('close',()=>{controller?.abort();if(!finished)preview?.close();dialog.remove()},{once:true});
+ dialog.querySelector('#captainStatementDatesCancel').onclick=()=>dialog.close();
+ dialog.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();error.textContent='';
+  if(!from.value||!to.value||from.value>to.value){error.textContent='اختر تاريخ بداية ونهاية صحيحين؛ البداية لا تتجاوز النهاية.';return}
+  preview=window.open('','_blank');
+  if(!preview){error.textContent='يرجى السماح بفتح نافذة الكشف ثم المحاولة مجددًا.';return}
+  preview.opener=null;preview.document.write('<html lang="ar" dir="rtl"><meta charset="utf-8"><p>جارٍ تحميل كشف الحساب...</p></html>');preview.document.close();
+  controller=new AbortController();submit.disabled=true;
   try{
-    const params=new URLSearchParams({from,to});
-    const response=await fetch('/captains/'+encodeURIComponent(id)+'/statement?'+params.toString(),{headers:{Authorization:'Bearer '+token}});
-    const data=await response.json();
-    if(!response.ok||!data.ok)throw Error(data.message||data.error);
-    renderCaptainStatementDocument(win,data);
-  }catch(error){win.close();alert('تعذر استخراج الكشف: '+error.message)}
+   const params=new URLSearchParams({from:from.value,to:to.value});
+   const response=await fetch('/captains/'+encodeURIComponent(id)+'/statement?'+params.toString(),{headers:{Authorization:'Bearer '+token},signal:controller.signal});
+   const data=await response.json();if(!response.ok||!data.ok)throw Error(data.message||data.error||'تعذر تحميل الكشف');
+   renderCaptainStatementDocument(preview,data);finished=true;dialog.close();
+  }catch(e){preview?.close();if(e.name!=='AbortError')error.textContent='تعذر استخراج الكشف: '+e.message}
+  finally{submit.disabled=false}
+ };
+ document.body.append(dialog);dialog.showModal();
 }
 function sendCaptainDebtWhatsApp(id){
  const c=(state.captains||[]).find(x=>String(x.id)===String(id));
@@ -6771,26 +6791,44 @@ window.openOldBalanceTransfer=function(){
 (()=>{
 const byId=id=>document.getElementById(id);
 const token=()=>sessionStorage.getItem('abshir_delegated_admin_token')||localStorage.getItem('abshir_accountant_token');
+let report=null,unchargedOnly=false,requestId=0;
+function render(){
+ const all=report?.captains||[],uncharged=all.filter(c=>Number(c.actualFloor||0)<=0);
+ const shown=unchargedOnly?uncharged:all,list=byId('weeklyParticipantsRows');
+ const allButton=byId('weeklyParticipantsAll'),unchargedButton=byId('weeklyParticipantsUncharged');
+ allButton.textContent='الكل ('+all.length+')';
+ unchargedButton.textContent='المتفاعلون بدون خصم أرضية ('+uncharged.length+')';
+ for(const [button,selected] of [[allButton,!unchargedOnly],[unchargedButton,unchargedOnly]]){
+  button.disabled=!report;button.setAttribute('aria-pressed',String(selected));button.className='btn '+(selected?'btn-primary':'btn-soft');
+ }
+ list.replaceChildren();
+ byId('weeklyParticipantsFilterSummary').textContent=report?'عرض '+shown.length+' من '+all.length+' كابتن متفاعل.'+(unchargedOnly?' بدون خصم فعلي بعد الاسترجاعات.':''):'';
+ for(const c of shown){const div=document.createElement('div');div.style.cssText='padding:8px 0;border-bottom:1px solid #ffffff33';div.textContent=c.name+' — '+c.phone+' — '+c.interactions+' طلب/تفاعل — الأرضية المخصومة فعليًا: '+Number(c.actualFloor||0).toFixed(3)+' د.أ';list.appendChild(div)}
+ if(report&&!shown.length)list.textContent=unchargedOnly?'لا يوجد متفاعلون بدون خصم أرضية لهذا الأسبوع.':'لا توجد حركات محاسبية لهذا الأسبوع';
+}
+byId('weeklyParticipantsAll').onclick=()=>{unchargedOnly=false;render()};
+byId('weeklyParticipantsUncharged').onclick=()=>{unchargedOnly=true;render()};
 async function load(){
- const summary=byId('weeklyParticipantsSummary'), list=byId('weeklyParticipantsRows');
- summary.textContent='جارٍ تحميل التقرير...';list.replaceChildren();
+ const id=++requestId,summary=byId('weeklyParticipantsSummary');
+ report=null;render();summary.textContent='جارٍ تحميل التقرير...';
  try{
   const response=await fetch('/legacy-rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({method:'getWeeklyParticipantsReport',args:[token(),byId('weeklyParticipantsWeek').value]})});
   const data=await response.json();
+  if(id!==requestId)return;
   if(!response.ok||data.__rpcError||data.__error)throw Error(data.message||data.error||'فشل التقرير');
+  report=data;
   summary.textContent='الأسبوع: '+data.start+' إلى '+data.end+' (بداية الجمعة القادمة) | الكباتن المتفاعلون: '+data.count+' | الكباتن المخصوم منهم: '+data.chargedCaptains+' | إجمالي الأرضية الفعلية: '+Number(data.actualTotal||0).toFixed(3)+' د.أ (بعد الاسترجاعات)';
-  for(const c of data.captains){const div=document.createElement('div');div.style.cssText='padding:8px 0;border-bottom:1px solid #ffffff33';div.textContent=c.name+' — '+c.phone+' — '+c.interactions+' طلب/تفاعل — الأرضية المخصومة فعليًا: '+Number(c.actualFloor||0).toFixed(3)+' د.أ';list.appendChild(div)}
-  if(!data.captains.length)list.textContent='لا توجد حركات محاسبية لهذا الأسبوع';
- }catch(e){summary.textContent='تعذر تحميل التقرير: '+e.message}
+  render();
+ }catch(e){if(id===requestId){report=null;render();summary.textContent='تعذر تحميل التقرير: '+e.message}}
 }
 
 const weekInput=byId('weeklyParticipantsWeek');
-const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-weekInput.value=today;weekInput.max=today;
-weekInput.onchange=load;
-byId('weeklyParticipantsPrevious').onclick=()=>{const d=new Date((weekInput.value||today)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-7);weekInput.value=d.toISOString().slice(0,10);load()};
-byId('weeklyParticipantsCurrent').onclick=()=>{weekInput.value=today;load()};
-byId('weeklyParticipantsClose').onclick=()=>goToView('dashboard');
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Amman',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ weekInput.value=today;weekInput.max=today;
+ weekInput.onchange=load;
+ byId('weeklyParticipantsPrevious').onclick=()=>{const d=new Date((weekInput.value||today)+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-7);weekInput.value=d.toISOString().slice(0,10);load()};
+ byId('weeklyParticipantsCurrent').onclick=()=>{weekInput.value=today;load()};
+ byId('weeklyParticipantsClose').onclick=()=>goToView('dashboard');
 byId('weeklyParticipantsRefresh').onclick=load;
 })();
 </script>
@@ -7045,7 +7083,7 @@ window.loadAdminWithdrawalPage=loadPage;
   $("autoPayoutCopy").addEventListener("click",()=>copy("معاينة غير معتمدة — لا تحول بناءً عليها\n"+rows.map(r=>groupLabels[r.classification]+" | "+line(r)).join("\n")));
 })();
 </script>
-<script src="/payout-ui.js?v=20261210-wednesday-floors" defer></script>
+<script src="/payout-ui.js?v=20261210-unified-payouts-v1" defer></script>
 <style id="admin-luxe-v1">
 /* =====================================================================
    ABSHIR · ADMIN LUXE v1 — one visual layer over the whole accountant

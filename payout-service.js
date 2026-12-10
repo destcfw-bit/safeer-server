@@ -1,6 +1,6 @@
 import {applyWeeklyFloorPeriod,weeklyFloorWindowForPeriod} from './weekly-floors.js';
 import fs from 'node:fs/promises';
-import {calculatePayout,payoutWindow} from './automatic-payouts.js';
+import {PAYOUT_LIST_DELAY_MINUTES,PAYOUT_LIST_SCHEDULE,calculatePayout,payoutWindow} from './automatic-payouts.js';
 
 const fail=(message,statusCode=409)=>Object.assign(Error(message),{statusCode});
 const money=n=>(n/1000).toFixed(3);
@@ -9,8 +9,20 @@ export async function initAutomaticPayouts(db){
  const c=await db.connect();
  try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-payout-migration-v1'))");
  await c.query(await fs.readFile(new URL('./payout-schema.sql',import.meta.url),'utf8'));
- await c.query(await fs.readFile(new URL('./weekly-floors.sql',import.meta.url),'utf8'));await c.query('COMMIT');
+ await c.query(await fs.readFile(new URL('./weekly-floors.sql',import.meta.url),'utf8'));
+ // Advance current/future lists without modifying reservations or ledger rows.
+ await c.query("UPDATE automatic_payout_periods SET visible_at=cutoff_at+$1::int*INTERVAL '1 minute' WHERE period_key>='2026-12-10'::date AND visible_at>cutoff_at+$1::int*INTERVAL '1 minute'",[PAYOUT_LIST_DELAY_MINUTES]);
+ await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+
+export async function payoutListHealth(db,now=new Date()){
+ const window=payoutWindow(now),schedule=PAYOUT_LIST_SCHEDULE;
+ try{
+  const row=(await db.query('SELECT visible_at FROM automatic_payout_periods WHERE period_key=$1',[window.periodKey])).rows[0];
+  const visibleAt=row?new Date(row.visible_at).toISOString():window.listVisibleAt;
+  return {schedule,periodKey:window.periodKey,reservationStatus:row?'reserved':'pending',visibleAt,listOpen:!!row&&new Date(now)>=new Date(visibleAt)};
+ }catch{return {schedule,periodKey:window.periodKey,reservationStatus:'initializing',visibleAt:window.listVisibleAt,listOpen:false}}
 }
 
 export async function payoutBalances(db,id){
@@ -52,7 +64,7 @@ export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
   if((await c.query('SELECT 1 FROM automatic_payout_periods WHERE period_key=$1',[window.periodKey])).rowCount){await c.query('COMMIT');return {ok:true,already:true,window}}
   const locked=await c.query('SELECT id FROM captains ORDER BY id FOR UPDATE');
   const rows=await activity(c,window,locked.rows.map(r=>r.id)),snapshots=[];
-  await c.query('INSERT INTO automatic_payout_periods(period_key,start_at,cutoff_at,visible_at) VALUES($1,$2,$3,$4)',[window.periodKey,window.startAt,window.cutoffAt,window.fridayAt]);
+  await c.query('INSERT INTO automatic_payout_periods(period_key,start_at,cutoff_at,visible_at) VALUES($1,$2,$3,$4)',[window.periodKey,window.startAt,window.cutoffAt,window.listVisibleAt]);
   for(const row of rows){
    const floor=0; // Already posted by the Wednesday scheduler; never deduct again here.
    const r=calculatePayout({...row,current_balance:money(mills(row.current_balance)-floor-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-floor-mills(row.reserved))},policy);
@@ -61,7 +73,7 @@ export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
     const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier)
      VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
     await c.query("INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,'reserved',$3)",
-     [row.id,item.id,`تم حجز ${r.proposedAmount} د.أ للتحويل يوم الجمعة. المتاح للاستهلاك ${money(mills(row.current_balance)-floor-mills(row.reserved)-mills(r.proposedAmount))} د.أ.`]);
+     [row.id,item.id,`تم حجز ${r.proposedAmount} د.أ للتحويل الخميس الساعة 9:00 مساءً بتوقيت الأردن. المتاح للاستهلاك ${money(mills(row.current_balance)-floor-mills(row.reserved)-mills(r.proposedAmount))} د.أ.`]);
    }
   }
   await c.query('UPDATE automatic_payout_periods SET snapshots=$2::jsonb WHERE period_key=$1',[window.periodKey,JSON.stringify(snapshots)]);
@@ -93,7 +105,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   const item=(await c.query('SELECT i.*,p.visible_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) WHERE i.id=$1 FOR UPDATE OF i',[id])).rows[0];
   if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
-  if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('friday_list_not_open');
+  if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   const balances=await payoutBalances(c,item.captain_id);
   if(action==='transferred'&&mills(balances.total)<mills(balances.reserved))throw fail('reserved_balance_mismatch');
   await c.query('UPDATE automatic_payout_items SET status=$2,reviewed_at=$3,reviewed_by=$4,note=$5,receipt_mime=$6,receipt_data=$7 WHERE id=$1',

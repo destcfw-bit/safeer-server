@@ -9,9 +9,15 @@
  const labels={PRODUCER:'منتج',MIXED:'مختلط',reserved:'محجوز',transferred:'تم التحويل',kept:'إبقاء الرصيد',cancelled:'ملغى'};
  const style=el('style');style.textContent=`
  .payout-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:14px 0}
- .payout-card{border:1px solid #8884;border-radius:14px;padding:16px;min-width:0;background:var(--panel,#fff);color:var(--text,#202124)}
+ .payout-card{border:1px solid #8884;border-radius:14px;padding:16px;min-width:0;background:#0f243f;color:#eff2f6}
  .payout-card strong{display:block;font-size:22px;margin:8px 0}.payout-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
  .payout-record{border:1px solid #8884;border-radius:12px;padding:16px;margin:10px 0;overflow-wrap:anywhere}
+ html body #appScreen :is(#weeklyPayouts,#actualPayoutDashboard) .payout-card{background:linear-gradient(145deg,rgba(40,144,200,.10),transparent 70%),var(--lx-s2,#0f243f)!important;color:var(--lx-text,#eff2f6)!important;border:1px solid var(--lx-line2,rgba(255,255,255,.13))!important;box-shadow:0 10px 26px rgba(0,0,0,.18)!important}
+ html body #appScreen :is(#weeklyPayouts,#actualPayoutDashboard) .payout-card>span{color:var(--lx-muted,#b9afb7)!important;font-size:14px}
+ html body #appScreen :is(#weeklyPayouts,#actualPayoutDashboard) .payout-card>strong{color:var(--lx-text,#eff2f6)!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ html body #appScreen #weeklyPayouts .payout-record{background:var(--lx-s1,#0d2038)!important;color:var(--lx-text,#eff2f6)!important;border-color:var(--lx-line2,rgba(255,255,255,.13))!important}
+ html body #appScreen #weeklyPayouts select,html body #appScreen #weeklyPayouts input{background:var(--lx-s2,#0f243f)!important;color:var(--lx-text,#eff2f6)!important;border:1px solid var(--lx-line2,rgba(255,255,255,.13))!important;border-radius:10px;padding:10px;color-scheme:dark}
+ #weeklyPayouts [hidden]{display:none!important}
  .payout-record .btn{min-height:40px}.payout-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
  #view-settlements .settlement-current,#autoPayoutPreviewPanel,#settlementStats,#noTransferSettlements,
  [data-view="captain-withdrawals"],#view-captain-withdrawals,#captainWithdrawalToggle,#captainWithdrawalPanel{display:none!important}
@@ -26,8 +32,20 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، حسب قانون القروب وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع يوم الجمعة. المنتج يتحفظ له دينار، والمختلط 30%، والحد الأدنى للتحويل 5 دنانير.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يتحفظ له دينار، والمختلط 30%، والحد الأدنى للتحويل 5 دنانير.'),status,cards);
  let currentRows=[],busy=false,lastToken='',dashboard;
+ const search=el('input');search.type='search';search.id='payoutSearch';search.placeholder='ابحث بالاسم أو الرقم أو الكليك';search.setAttribute('aria-label','بحث في المستحقات');search.style.cssText='flex:1;min-width:180px;max-width:100%';
+ const searchSummary=el('p'),searchEmpty=el('p','لا توجد مستحقات مطابقة للبحث.');searchSummary.setAttribute('role','status');searchEmpty.hidden=true;
+ let renderedRecords=[];
+ const normalize=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[أإآ]/g,'ا').replace(/[ًٌٍَُِّْـ]/g,'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));
+ function applySearch(){
+  const query=normalize(search.value).trim(),digits=query.replace(/[^0-9]/g,''),phoneQuery=/^[+0-9\s-]+$/.test(query)?digits.replace(/^(?:00962|962|0)/,''):'';
+  let pending=0,past=0;
+  for(const {card,item} of renderedRecords){const text=normalize([item.name,item.phone,item.payout_identifier].join(' '));const match=!query||text.includes(query)||!!phoneQuery&&String(item.phone||'').replace(/\D/g,'').includes(phoneQuery);card.hidden=!match;if(match){if(item.status==='reserved')pending++;else past++}}
+  searchSummary.textContent=query?'نتائج البحث: '+pending+' مستحق حالي، '+past+' حوالة مؤرشفة':'';
+  searchEmpty.hidden=!query||pending+past>0;if(query&&past)archive.open=true;
+ }
+ if(!captainPage){const tools=el('div');tools.style.cssText='display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:14px 0';tools.append(search,button('بحث',applySearch),button('مسح البحث',()=>{search.value='';applySearch()}));panel.append(tools,searchSummary,searchEmpty);search.oninput=applySearch}
  const floorStatus=el('p');if(!captainPage)panel.append(floorStatus);
  function renderCards(target,data,profit=false){
   target.replaceChildren();for(const [name,value] of [['الرصيد الإجمالي',data.total],['الرصيد المحجوز',data.reserved],['المتاح للاستهلاك',data.available],...(profit?[['صافي الربح الفعلي المسجل',data.actualProfit]]:[])]){
@@ -43,11 +61,14 @@
  }
  function line(card,label,value){const row=el('div',null,'payout-line');row.append(el('span',label+': '+(value||'غير مسجل')),button('نسخ '+label,()=>copy(value||'')));card.append(row)}
  function renderRows(){
-  rows.replaceChildren();archiveRows.replaceChildren();
+  rows.replaceChildren();archiveRows.replaceChildren();renderedRecords=[];
   const pending=currentRows.filter(r=>r.status==='reserved'),past=currentRows.filter(r=>r.status!=='reserved');
   for(const r of [...pending,...past]){
    const card=el('article',null,'payout-record');card.append(el('h4',(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount)),el('small',r.period_key+' | '+labels[r.status]));
    line(card,'الاسم',r.name);line(card,'الرقم',r.phone);line(card,'الكليك',r.payout_identifier);line(card,'المبلغ',r.amount);
+   const wholeMessage=[(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount),r.period_key+' | '+labels[r.status],...['الاسم','الرقم','الكليك','المبلغ'].map((label,i)=>label+': '+([r.name,r.phone,r.payout_identifier,r.amount][i]||'غير مسجل'))].join('\n');
+   card.append(button('نسخ الرسالة كاملة',()=>copy(wholeMessage)));
+   renderedRecords.push({card,item:r});
    if(r.has_receipt)card.append(button('عرض صورة التحويل',()=>showReceipt(r)));
    if(!captainPage&&r.status==='reserved'){
     let image=null;const upload=el('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';upload.setAttribute('aria-label','صورة التحويل (اختياري)');
@@ -62,8 +83,9 @@
    }
    (r.status==='reserved'?rows:archiveRows).append(card);
   }
-  if(!pending.length)rows.append(el('p',captainPage?'لا توجد مستحقات محجوزة حاليًا.':'لا توجد حوالات مستحقة ظاهرة. تظهر القائمة يوم الجمعة بعد اكتمال الحجز.'));
+  if(!pending.length)rows.append(el('p',captainPage?'لا توجد مستحقات محجوزة حاليًا.':'لا توجد حوالات مستحقة ظاهرة. تظهر القائمة الخميس الساعة 9:00 مساءً بتوقيت الأردن بعد اكتمال الحجز.'));
   if(!past.length)archiveRows.append(el('p','لا توجد حوالات مؤرشفة بعد.'));
+  applySearch();
  }
  const mode=el('select'),modeNote=el('p','التفضيل يطبّق على الحجوزات القادمة. المبالغ المحجوزة حاليًا تبقى حتى يعالجها المحاسب.');
  if(captainPage){
@@ -93,6 +115,6 @@
   }catch(e){message(e.message)}finally{busy=false}
  }
  document.querySelector('[data-view="settlements"]')?.addEventListener('click',refresh);
- setInterval(()=>{const next=token();if(next!==lastToken){lastToken=next;if(!next){currentRows=[];rows.replaceChildren();archiveRows.replaceChildren();cards.replaceChildren();dashboard?.replaceChildren()}else void refresh()}},2000);
+ setInterval(()=>{const next=token();if(next!==lastToken){lastToken=next;if(!next){currentRows=[];renderedRecords=[];search.value='';searchSummary.textContent='';searchEmpty.hidden=true;rows.replaceChildren();archiveRows.replaceChildren();cards.replaceChildren();dashboard?.replaceChildren()}else void refresh()}},2000);
  setInterval(()=>{if(!document.hidden)void refresh()},60000);void refresh();
 })();
