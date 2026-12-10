@@ -32,7 +32,7 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يتحفظ له دينار، والمختلط 30%، والحد الأدنى للتحويل 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي رصيد العمل فقط.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. المختلط يحتفظ بـ30% والحد الأدنى لتحويله 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي رصيد العمل فقط.'),status,cards);
  let currentRows=[],busy=false,lastToken='',dashboard;
  const search=el('input');search.type='search';search.id='payoutSearch';search.placeholder='ابحث بالاسم أو الرقم أو الكليك';search.setAttribute('aria-label','بحث في المستحقات');search.style.cssText='flex:1;min-width:180px;max-width:100%';
  const searchSummary=el('p'),searchEmpty=el('p','لا توجد مستحقات مطابقة للبحث.');searchSummary.setAttribute('role','status');searchEmpty.hidden=true;

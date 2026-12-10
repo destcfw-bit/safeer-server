@@ -16,6 +16,7 @@ export async function initAutomaticPayouts(db){
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  await reconcileRechargeReservations(db);
+ await backfillSmallProducerPayouts(db);
 }
 
 export async function payoutListHealth(db,now=new Date()){
@@ -47,7 +48,7 @@ export async function reconcileRechargeReservations(db,policy={}){
    if(!funds||funds.funding_unresolved_count){unresolved++;allocated.set(cap,held+mills(item.amount));continue}
    const r=calculatePayout({...funds,id:cap,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,
     current_balance:money(mills(funds.current_balance)-held),cutoff_balance:money(mills(funds.cutoff_balance)-held)},policy);
-   const corrected=Math.min(mills(item.amount),mills(r.proposedAmount)),status=corrected<5000?'cancelled':'reserved';
+   const corrected=Math.min(mills(item.amount),mills(r.proposedAmount)),status=corrected<=0?'cancelled':'reserved';
    if(corrected<mills(item.amount)){
     const note=`تصحيح استبعاد رصيد الشحن: الحجز السابق ${item.amount} د.أ، المستحق المصحح ${money(corrected)} د.أ.`;
     await c.query(`UPDATE automatic_payout_items SET funding_version=2,status=$2,amount=CASE WHEN $2='reserved' THEN $3::numeric ELSE amount END,
@@ -68,6 +69,57 @@ export async function payoutFundingHealth(db){
  try{const r=(await db.query("SELECT value FROM system_settings WHERE key='payout_recharge_exclusion_v2'")).rows[0]?.value;
   return {version:2,rechargeWithdrawable:false,status:r?.status||'pending',...(r?.reason?{reason:r.reason}:{})};
  }catch{return {version:2,rechargeWithdrawable:false,status:'initializing'}}
+}
+
+// Add only current-period producer entitlements previously excluded by the old
+// minimum. Existing transfers and explicit cancel/keep decisions remain final.
+export async function backfillSmallProducerPayouts(db,now=new Date(),policy={}){
+ const window=payoutWindow(now),key='producer_small_payouts_v3_'+window.periodKey,c=await db.connect();
+ try{
+  await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
+  const previous=(await c.query('SELECT value FROM system_settings WHERE key=$1',[key])).rows[0]?.value;
+  if(previous?.status==='completed'){await c.query('COMMIT');return previous}
+  const period=(await c.query('SELECT snapshots FROM automatic_payout_periods WHERE period_key=$1',[window.periodKey])).rows[0];
+  const blocked=period?await payoutFundingBlock(c):'waiting_period';
+  if(blocked){const result={status:blocked==='waiting_period'?'waiting_period':'blocked',reason:blocked,periodKey:window.periodKey};await c.query('INSERT INTO system_settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,JSON.stringify(result)]);await c.query('COMMIT');return result}
+  await c.query('SELECT id FROM captains ORDER BY id FOR UPDATE');
+  const items=(await c.query(`SELECT i.*,EXISTS(SELECT 1 FROM audit_logs a WHERE a.action='payout.recharge_excluded'
+   AND a.entity_type='automatic_payout' AND a.entity_id=i.id::text AND a.details->>'status'='cancelled') auto_cancelled
+   FROM automatic_payout_items i WHERE period_key=$1 FOR UPDATE OF i`,[window.periodKey])).rows;
+  const byCaptain=new Map(items.map(i=>[String(i.captain_id),i]));
+  const candidates=new Set((Array.isArray(period.snapshots)?period.snapshots:[])
+   .filter(s=>s.classification==='PRODUCER'&&s.blocked==='below_minimum').map(s=>String(s.captainId)));
+  for(const i of items)if(i.classification==='PRODUCER'&&i.status==='cancelled'&&i.reviewed_at===null&&i.auto_cancelled)candidates.add(String(i.captain_id));
+  const ids=[...candidates].filter(id=>/^\d+$/.test(id));
+  const rows=await activity(c,window,ids);let added=0,restored=0,unresolved=0;
+  for(const row of rows){
+   const old=byCaptain.get(String(row.id));
+   if(old&&!(old.classification==='PRODUCER'&&old.status==='cancelled'&&old.reviewed_at===null&&old.auto_cancelled))continue;
+   if(row.funding_unresolved_count){unresolved++;continue}
+   const r=calculatePayout({...row,production_count:1,consumption_count:0,
+    current_balance:money(mills(row.current_balance)-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-mills(row.reserved))},policy);
+   if(mills(r.proposedAmount)<=0)continue;
+   let itemId;
+   if(old){
+    await c.query("UPDATE automatic_payout_items SET status='reserved',amount=$2,reserve_amount=$3,funding_version=2,note=concat_ws(E'\n',NULLIF(note,''),'منتج: إتاحة ما يزيد عن دينار بعد استبعاد الشحن') WHERE id=$1",[old.id,r.proposedAmount,r.policyReserve]);itemId=old.id;restored++;
+   }else{
+    const inserted=await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,note)
+     VALUES($1,$2,'PRODUCER',$3,$4,$5,2,'منتج: إتاحة ما يزيد عن دينار بعد استبعاد الشحن') ON CONFLICT(period_key,captain_id) DO NOTHING RETURNING id`,[window.periodKey,row.id,r.proposedAmount,r.policyReserve,r.payoutIdentifier]);
+    if(!inserted.rowCount)continue;itemId=inserted.rows[0].id;added++;
+   }
+   await c.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('payout.producer_minimum','automatic_payout',$1,$2::jsonb)",[String(itemId),JSON.stringify({periodKey:window.periodKey,captainId:String(row.id),amount:r.proposedAmount,restored:!!old,retained:r.policyReserve,rechargeExcluded:true})]);
+   await c.query("INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,'producer_minimum_v3',$3) ON CONFLICT DO NOTHING",[row.id,itemId,`تم حجز ${r.proposedAmount} د.أ من صافي رصيد العمل للتحويل؛ يبقى دينار احتياط للمنتج، ورصيد الشحن خارج السحب.`]);
+  }
+  const result={periodKey:window.periodKey,status:unresolved?'partial':'completed',addedCount:Number(previous?.addedCount||0)+added,restoredCount:Number(previous?.restoredCount||0)+restored,checkedAt:new Date(now).toISOString()};
+  await c.query('INSERT INTO system_settings(key,value) VALUES($1,$2::jsonb) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value',[key,JSON.stringify(result)]);
+  await c.query('COMMIT');return result;
+ }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+}
+export async function producerMinimumHealth(db,now=new Date()){
+ const periodKey=payoutWindow(now).periodKey;
+ try{const result=(await db.query('SELECT value FROM system_settings WHERE key=$1',['producer_small_payouts_v3_'+periodKey])).rows[0]?.value;
+  return {periodKey,status:result?.status||'pending',producerReserve:1,producerMinimum:0.001,mixedMinimum:5,...(result?.reason?{reason:result.reason}:{})};
+ }catch{return {periodKey,status:'initializing',producerReserve:1,producerMinimum:0.001,mixedMinimum:5}}
 }
 
 export async function payoutBalances(db,id){

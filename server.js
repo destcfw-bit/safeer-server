@@ -1,7 +1,7 @@
 import {registerCaptainStatement} from "./captain-statement.js";
 import {weeklyFloorHealth} from "./weekly-floors.js";
 import {SILENT_CHAT_POLICY_VERSION} from "./chat-moderation.js";
-import {initAutomaticPayouts,payoutListHealth,payoutFundingHealth} from "./payout-service.js";
+import {initAutomaticPayouts,payoutListHealth,payoutFundingHealth,producerMinimumHealth} from "./payout-service.js";
 import {registerPayoutRoutes,startPayoutScheduler} from "./payout-routes.js";
 import {ensureWithdrawalTables} from "./withdrawal-service.js";
 import {registerAutomaticPayoutPreview} from "./automatic-payouts.js";
@@ -248,6 +248,7 @@ app.get("/health", async (request, reply) => {
     weeklyFloor:await weeklyFloorHealth(db),
     automaticPayoutList:await payoutListHealth(db),
     payoutFunding:await payoutFundingHealth(db),
+    producerPayoutPolicy:await producerMinimumHealth(db),
     ok:true,ready:systemReady,coreReady:systemReady,redisReady,workerStarted,
     postgres,redis:redisOk,stage:startupStage,time:new Date().toISOString(),startupStartedAt,
     startupError:startupError?String(startupError).slice(0,1000):null,errors
