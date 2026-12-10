@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import Fastify from 'fastify';
-import {initAutomaticPayouts,reserveAutomaticPayouts,reviewAutomaticPayout,payoutBalances,listAutomaticPayouts,setPayoutPreference,runPayoutScheduler,validateReceipt} from '../payout-service.js';
+import {payoutListHealth,initAutomaticPayouts,reserveAutomaticPayouts,reviewAutomaticPayout,payoutBalances,listAutomaticPayouts,setPayoutPreference,runPayoutScheduler,validateReceipt} from '../payout-service.js';
 import {registerPayoutRoutes,payoutDashboard,deliverPayoutNotifications,runPayoutTick} from '../payout-routes.js';
 
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
@@ -17,7 +17,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  const {initAdminWithdrawalsSchema}=await import('../admin-withdrawals.js');
  const repo=new URL('../',import.meta.url).pathname.split('/').filter(Boolean).at(-1),safeer=repo==='safeer-server';
  const policy={floorAmount:safeer?1:.75,floorConsumersOnly:safeer};
- const cutoff=new Date('2026-12-10T17:00:00Z'),friday=new Date('2026-12-10T21:00:00Z'),at='2026-12-09T08:00:00Z';
+ const cutoff=new Date('2026-12-10T17:00:00Z'),friday=new Date('2026-12-10T18:00:00Z'),at='2026-12-09T08:00:00Z';
  let app;
  try{
  await initDb();await ensureWithdrawalTables();await initAdminWithdrawalsSchema(db);await initAutomaticPayouts(db);await initAutomaticPayouts(db);
@@ -76,12 +76,24 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
   assert.equal(snapshot('existing-floor').floorCharged,'0.000');assert.equal(snapshot('missing-cliq').requiresPayoutDetails,true);
   assert.equal((await db.query("SELECT COUNT(*)::int n FROM ledger_entries WHERE captain_id=$1 AND metadata->>'type'='WEEKLY_FLOOR'",[cap['existing-floor']])).rows[0].n,1);
  });
- await t.test('Friday visibility, producer-first sorting and captain ownership',async()=>{
+ await t.test('existing Friday periods advance without repeating financial operations',async()=>{
+  const ledger=(await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,items=(await db.query('SELECT * FROM automatic_payout_items ORDER BY id')).rows;
+  await db.query("UPDATE automatic_payout_periods SET visible_at='2026-12-10T21:00Z' WHERE period_key='2026-12-10'");
+  await initAutomaticPayouts(db);await initAutomaticPayouts(db);
+  assert.equal((await db.query("SELECT visible_at FROM automatic_payout_periods WHERE period_key='2026-12-10'")).rows[0].visible_at.toISOString(),'2026-12-10T18:00:00.000Z');
+  assert.equal((await listAutomaticPayouts(db,{now:new Date('2026-12-10T17:59:59.999Z')})).rows.length,0);
+  await assert.rejects(reviewAutomaticPayout(db,(await item('producer')).id,{action:'transferred',userId:uid},new Date('2026-12-10T17:59:59.999Z')),/payout_list_not_open/);
+  assert.equal((await payoutListHealth(db,friday)).listOpen,true);
+  assert.equal((await payoutListHealth(db,friday)).schedule,'Thursday 21:00 Asia/Amman');
+  assert.deepEqual((await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,ledger);
+  assert.deepEqual((await db.query('SELECT * FROM automatic_payout_items ORDER BY id')).rows,items);
+ });
+ await t.test('Thursday 21:00 visibility, producer-first sorting and captain ownership',async()=>{
   assert.equal((await listAutomaticPayouts(db,{now:cutoff})).rows.length,0);
   const fridayRows=(await listAutomaticPayouts(db,{now:friday})).rows;assert.ok(fridayRows.length>0);
   let mixed=false,last=Infinity;for(const r of fridayRows){if(r.classification==='MIXED'&&!mixed){mixed=true;last=Infinity}assert.ok(!mixed||r.classification==='MIXED');assert.ok(Number(r.amount)<=last);last=Number(r.amount)}
   assert.equal((await listAutomaticPayouts(db,{captainId:cap.producer,now:cutoff})).rows.length,1);
-  await assert.rejects(reviewAutomaticPayout(db,(await item('producer')).id,{action:'transferred',userId:uid},cutoff),/friday_list_not_open/);
+  await assert.rejects(reviewAutomaticPayout(db,(await item('producer')).id,{action:'transferred',userId:uid},cutoff),/payout_list_not_open/);
  });
  await t.test('all debit writers, manual batch, exact-balance edits and reversals respect holds',async()=>{
   const id=cap.producer,funds=await payoutBalances(db,id),held=funds.reserved;

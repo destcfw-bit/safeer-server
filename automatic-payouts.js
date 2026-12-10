@@ -1,3 +1,5 @@
+export const PAYOUT_LIST_DELAY_MINUTES=60;
+export const PAYOUT_LIST_SCHEDULE='Thursday 21:00 Asia/Amman';
 // Automatic payouts: READ-ONLY staging preview. No financial mutations.
 function toMills(value) {
   const str=String(value??"0");
@@ -16,8 +18,8 @@ export function payoutWindow(now=new Date()){
   let cutoff=new Date(localDay.toISOString().slice(0,10)+"T20:00:00+03:00");
   if(cutoff>date){localDay.setUTCDate(localDay.getUTCDate()-7);cutoff=new Date(localDay.toISOString().slice(0,10)+"T20:00:00+03:00")}
   const start=new Date(cutoff.getTime()-7*86400000);
-  const friday=new Date(localDay.toISOString().slice(0,10)+"T00:00:00+03:00");friday.setUTCDate(friday.getUTCDate()+1);
-  return {periodKey:localDay.toISOString().slice(0,10),startAt:start.toISOString(),cutoffAt:cutoff.toISOString(),fridayAt:friday.toISOString(),fridayListVisible:date>=friday};
+  const listVisibleAt=new Date(cutoff.getTime()+PAYOUT_LIST_DELAY_MINUTES*60000).toISOString();
+  return {periodKey:localDay.toISOString().slice(0,10),startAt:start.toISOString(),cutoffAt:cutoff.toISOString(),listVisibleAt,listVisible:date>=new Date(listVisibleAt),fridayAt:listVisibleAt,fridayListVisible:date>=new Date(listVisibleAt)};
 }
 export function calculatePayout(row,policy={}){
   const reserveMills=toMills(policy.producerReserve??1), minimum=toMills(policy.minimumPayout??5), bps=policy.mixedReserveBps??3000;
