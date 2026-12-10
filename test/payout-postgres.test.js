@@ -27,7 +27,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  async function entry(id,amount,type='RECHARGE',date=at,metadata={},reference=null){return (await db.query('INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata,reference_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[id,amount,type,amount>=0?'credit':'debit',date,metadata,reference])).rows[0].id}
  async function captain(name,balance,production=1,consumption=0,status='active'){
   const id=(await db.query("INSERT INTO captains(name,phone,status,payout_identifier) VALUES($1,$2,$3,'test-cliq') RETURNING id",[name,'079'+String(++phone).padStart(7,'0'),status])).rows[0].id;cap[name]=id;
-  await entry(id,balance-production+consumption);if(production)await entry(id,production,'PRODUCTION',at,{type:'ORDER'});if(consumption)await entry(id,-consumption,'CONSUMPTION',at,{type:'PASSENGER'});return id;
+  const earnedOpening=balance-production+consumption;await entry(id,earnedOpening,earnedOpening>=0?'PRODUCTION':'CONSUMPTION','2026-11-30T08:00:00Z',{type:'ORDER'});if(production)await entry(id,production,'PRODUCTION',at,{type:'ORDER'});if(consumption)await entry(id,-consumption,'CONSUMPTION',at,{type:'PASSENGER'});return id;
  }
  await captain('race',10);await captain('producer',10);await captain('mixed',10,1,1);await captain('consumer',10,0,1);await captain('inactive',10,0,0);await captain('negative',-2);await captain('frozen',10,1,0,'frozen');await captain('disabled',10,1,0,'disabled');
  await captain('accumulate',10);await setPayoutPreference(db,cap.accumulate,'accumulate');
@@ -102,7 +102,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
   await assert.rejects(setCaptainBalanceExact({captainId:id,targetBalance:Number(held)-.001,createdBy:uid,reason:'test'}),/automatic_payout_funds_reserved/);
   await assert.rejects(createMovementBatch({captainId:id,movements:[{kind:'consumption',amount:.5},{kind:'consumption',amount:Number(funds.available)}]}),/automatic_payout_funds_reserved/);
   assert.equal((await payoutBalances(db,id)).reserved,held);assert.equal((await payoutBalances(db,id)).total,funds.total);
-  const credit=(await db.query("SELECT id FROM ledger_entries WHERE captain_id=$1 AND entry_type='RECHARGE'",[id])).rows[0].id;
+  const credit=(await db.query("SELECT id FROM ledger_entries WHERE captain_id=$1 AND entry_type='PRODUCTION' ORDER BY id",[id])).rows[0].id;
   await assert.rejects(reverseLedgerEntry({entryId:credit,createdBy:uid,reason:'test hold'}),/automatic_payout_funds_reserved/);
   await entry(id,-Number(funds.available),'CONSUMPTION','2026-12-11T10:00:00Z',{type:'ORDER'});assert.equal((await payoutBalances(db,id)).available,'0.000');
  });
@@ -135,6 +135,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  });
  await t.test('authenticated API guards, receipts and captain preference ownership',async()=>{
   app=Fastify();const requireRoles=(...roles)=>async(req,reply)=>{const role=req.headers['x-test-role'];req.user={role,sub:uid,captainId:req.headers['x-captain-id']||cap.producer};if(!roles.includes(role))return reply.code(403).send({error:'forbidden'})};registerPayoutRoutes(app,{db,requireRoles});await app.ready();
+  assert.equal((await app.inject({method:'POST',url:'/api/automatic-payouts/'+(await item('producer')).id+'/review',headers:{'x-test-role':'admin'},payload:{action:'transferred'}})).statusCode,409);
   for(const role of ['captain','none'])for(const path of ['/api/automatic-payouts','/api/automatic-payouts/dashboard','/api/automatic-payouts/floors'])assert.equal((await app.inject({url:path,headers:{'x-test-role':role}})).statusCode,403);
   const paid=await item('producer');assert.equal((await app.inject({url:'/api/automatic-payouts/'+paid.id+'/receipt',headers:{'x-test-role':'captain','x-captain-id':String(cap.mixed)}})).statusCode,404);
   const receipt=await app.inject({url:'/api/automatic-payouts/'+paid.id+'/receipt',headers:{'x-test-role':'captain','x-captain-id':String(cap.producer)}});assert.equal(receipt.statusCode,200);assert.match(receipt.headers['content-type'],/image\/png/);

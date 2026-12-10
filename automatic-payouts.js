@@ -1,3 +1,4 @@
+import {payoutFundingRows,PAYOUT_FUNDING_VERSION} from './payout-funding.js';
 export const PAYOUT_LIST_DELAY_MINUTES=60;
 export const PAYOUT_LIST_SCHEDULE='Thursday 21:00 Asia/Amman';
 // Automatic payouts: READ-ONLY staging preview. No financial mutations.
@@ -27,13 +28,14 @@ export function calculatePayout(row,policy={}){
   const production=Number(row.production_count??0),consumption=Number(row.consumption_count??0);
   if(!Number.isSafeInteger(production)||production<0||!Number.isSafeInteger(consumption)||consumption<0)throw new Error("invalid_activity");
   const classification=production>0?(consumption>0?"MIXED":"PRODUCER"):(consumption>0?"CONSUMER":"NO_ACTIVITY");
-  const total=toMills(row.current_balance),cutoff=toMills(row.cutoff_balance),eligible=Math.max(0,Math.min(total,cutoff));
+  const total=toMills(row.current_balance),cutoff=toMills(row.cutoff_balance),recharge=Math.max(0,toMills(row.recharge_balance??0)),cutoffRecharge=Math.max(0,toMills(row.cutoff_recharge_balance??row.recharge_balance??0));
+  const eligible=Math.max(0,Math.min(total-recharge,cutoff-cutoffRecharge));
   const reserve=classification==="PRODUCER"?Math.min(reserveMills,eligible):classification==="MIXED"?Number((BigInt(eligible)*BigInt(bps)+9999n)/10000n):eligible;
   const potential=eligible-reserve;
-  const blocked=row.status!=="active"?"inactive":row.legacy_pending===true?"legacy_pending":row.accumulate===true?"accumulate":classification==="CONSUMER"||classification==="NO_ACTIVITY"?"not_eligible":potential<minimum?"below_minimum":null;
+  const blocked=Number(row.funding_unresolved_count||0)>0?"funding_needs_review":row.status!=="active"?"inactive":row.legacy_pending===true?"legacy_pending":row.accumulate===true?"accumulate":classification==="CONSUMER"||classification==="NO_ACTIVITY"?"not_eligible":potential<minimum?"below_minimum":null;
   const due=blocked?0:potential;
   const money=v=>(v/1000).toFixed(3);
-  return {captainId:String(row.id),name:row.name,phone:row.phone,payoutIdentifier:row.payout_identifier||"",classification,productionCount:production,consumptionCount:consumption,currentBalance:money(total),cutoffBalance:money(cutoff),policyReserve:money(reserve),proposedAmount:money(due),proposedAvailableBalance:money(total-due),blocked,requiresPayoutDetails:!String(row.payout_identifier||"").trim()};
+  return {captainId:String(row.id),name:row.name,phone:row.phone,payoutIdentifier:row.payout_identifier||"",classification,productionCount:production,consumptionCount:consumption,currentBalance:money(total),cutoffBalance:money(cutoff),protectedRechargeBalance:money(recharge),eligibleBalance:money(eligible),fundingVersion:PAYOUT_FUNDING_VERSION,policyReserve:money(reserve),proposedAmount:money(due),proposedAvailableBalance:money(total-due),blocked,requiresPayoutDetails:!String(row.payout_identifier||"").trim()};
 }
 
 export async function previewAutomaticPayouts(db,now=new Date(),policy={}){
@@ -48,7 +50,8 @@ export async function previewAutomaticPayouts(db,now=new Date(),policy={}){
     "FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id GROUP BY c.id",
     [window.startAt,window.cutoffAt]);
   const order={PRODUCER:0,MIXED:1,CONSUMER:2,NO_ACTIVITY:3};
-  const rows=q.rows.map(row=>calculatePayout(row,policy)).sort((a,b)=>order[a.classification]-order[b.classification]||toMills(b.proposedAmount)-toMills(a.proposedAmount)||String(a.name).localeCompare(String(b.name),"ar"));
+  const funding=await payoutFundingRows(db,q.rows.map(r=>r.id),window.cutoffAt);
+  const rows=q.rows.map(row=>calculatePayout({...row,...funding.get(String(row.id))},policy)).sort((a,b)=>order[a.classification]-order[b.classification]||toMills(b.proposedAmount)-toMills(a.proposedAmount)||String(a.name).localeCompare(String(b.name),"ar"));
   return {ok:true,previewOnly:true,window,policy:{producerReserve:policy.producerReserve??1,mixedReserveBps:policy.mixedReserveBps??3000,minimumPayout:policy.minimumPayout??5},rows,totalProposed:(rows.reduce((s,r)=>s+toMills(r.proposedAmount),0)/1000).toFixed(3),eligibleCount:rows.filter(r=>toMills(r.proposedAmount)>0).length};
 }
 export function registerAutomaticPayoutPreview(app,{db,requireRoles}){
