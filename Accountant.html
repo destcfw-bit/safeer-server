@@ -1877,7 +1877,7 @@ body{overflow-x:hidden}
       <section id="view-inventory" class="view">
         <div class="panel hidden" aria-hidden="true">
           <div class="panel-head"><div><h3>مقارنة الإنتاج والاستهلاك — بدون الأرضية</h3><p id="weeklyComparisonPeriod">الأسبوع الحالي</p></div></div>
-          <div class="settlement-note">هذه المقارنة تحسب عمولات الركاب والأوردرات بدون الأرضية. <b>قاعدة 40 حركة ملغاة نهائيًا</b>؛ الأرضية الأسبوعية الوحيدة هي <b>1.50 د.أ يوم الخميس الساعة 9 مساءً</b> للكابتن الذي لديه نشاط خلال الأسبوع، ولا تنزل عند أول حركة.</div>
+          <div class="settlement-note">هذه المقارنة تحسب عمولات الركاب والأوردرات بدون الأرضية. <b>قاعدة 40 حركة ملغاة نهائيًا</b>؛ الأرضية الأسبوعية الوحيدة هي <b>1.00 د.أ يوم الأربعاء الساعة 12 الظهر</b> للكابتن الذي لديه نشاط خلال الأسبوع، ولا تنزل عند أول حركة.</div>
           <div id="weeklyMovementComparison" class="cards"></div>
           <div id="weeklyMovementComparisonTable"></div>
         </div>
@@ -4417,7 +4417,7 @@ function renderCaptains(){
     const total=unit*quantity;
     const production=direction==='PRODUCTION';
     const after=Number(captain?.balance||0)+(production?total:-total);
-    $('captainMovementPreview').textContent=`${production?'إضافة':'خصم'} ${money(total)} — الرصيد المتوقع بعد الحركة: ${money(after)}. الأرضية لا تنزل مع هذه الحركة؛ موعدها الخميس الساعة 9 مساءً فقط.`;
+    $('captainMovementPreview').textContent=`${production?'إضافة':'خصم'} ${money(total)} — الرصيد المتوقع بعد الحركة: ${money(after)}. الأرضية لا تنزل مع هذه الحركة؛ موعدها الأربعاء الساعة 12 الظهر فقط.`;
     const button=$('captainMovementSubmit');
     button.textContent=production?'تسجيل الإنتاج وإضافة الرصيد':'تسجيل الاستهلاك وخصم الرصيد';
     button.className=production?'btn btn-production full':'btn btn-primary full';
@@ -7045,7 +7045,7 @@ window.loadAdminWithdrawalPage=loadPage;
   $("autoPayoutCopy").addEventListener("click",()=>copy("معاينة غير معتمدة — لا تحول بناءً عليها\n"+rows.map(r=>groupLabels[r.classification]+" | "+line(r)).join("\n")));
 })();
 </script>
-<script src="/payout-ui.js?v=20261208-portal-routing" defer></script>
+<script src="/payout-ui.js?v=20261210-wednesday-floors" defer></script>
 <style id="admin-luxe-v1">
 /* =====================================================================
    ABSHIR · ADMIN LUXE v1 — one visual layer over the whole accountant

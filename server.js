@@ -1,3 +1,4 @@
+import {weeklyFloorHealth} from "./weekly-floors.js";
 import {SILENT_CHAT_POLICY_VERSION} from "./chat-moderation.js";
 import {initAutomaticPayouts} from "./payout-service.js";
 import {registerPayoutRoutes,startPayoutScheduler} from "./payout-routes.js";
@@ -243,6 +244,7 @@ app.get("/health", async (request, reply) => {
   if(startupError)errors.push(`startup:${String(startupError).slice(0,1000)}`);
   return reply.code(200).send({
     chatModeration:{mode:"silent-delete",policyVersion:SILENT_CHAT_POLICY_VERSION},
+    weeklyFloor:await weeklyFloorHealth(db),
     ok:true,ready:systemReady,coreReady:systemReady,redisReady,workerStarted,
     postgres,redis:redisOk,stage:startupStage,time:new Date().toISOString(),startupStartedAt,
     startupError:startupError?String(startupError).slice(0,1000):null,errors

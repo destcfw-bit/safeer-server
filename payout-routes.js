@@ -1,3 +1,4 @@
+import {runWeeklyFloorScheduler,weeklyFloorReport} from './weekly-floors.js';
 import fs from 'node:fs/promises';
 import {payoutBalances,listAutomaticPayouts,reviewAutomaticPayout,setPayoutPreference,runPayoutScheduler} from './payout-service.js';
 
@@ -28,6 +29,7 @@ export function registerPayoutRoutes(app,{db,requireRoles}){
  const staff={preHandler:[requireRoles('admin','accountant')]},captain={preHandler:[requireRoles('captain')]};
  app.get('/payout-ui.js',async(_req,reply)=>reply.type('application/javascript').send(await fs.readFile(new URL('./payout-ui.js',import.meta.url),'utf8')));
  app.get('/api/automatic-payouts',staff,async()=>listAutomaticPayouts(db));
+ app.get('/api/automatic-payouts/floors',staff,async req=>weeklyFloorReport(db,req.query?.period));
  app.get('/api/automatic-payouts/dashboard',staff,async()=>payoutDashboard(db));
  app.post('/api/automatic-payouts/:id/review',staff,async req=>{
   if(!/^\d+$/.test(req.params.id))throw Object.assign(Error('invalid_id'),{statusCode:400});
@@ -60,8 +62,15 @@ export async function deliverPayoutNotifications(db){
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
+export async function runPayoutTick(db,now=new Date(),{policy={},ready=async()=>true}={}){
+ const floors=await runWeeklyFloorScheduler(db,now,policy);
+ let payouts=null;
+ if(await ready()){payouts=await runPayoutScheduler(db,now,policy);await deliverPayoutNotifications(db)}
+ return {floors,payouts};
+}
+
 export function startPayoutScheduler(db,{policy={},ready=async()=>true,log=console}={}){
  let running=false;
- const tick=async()=>{if(running)return;running=true;try{if(await ready()){await runPayoutScheduler(db,new Date(),policy);await deliverPayoutNotifications(db)}}catch(error){log.error({error},'Automatic weekly payouts failed; transaction rolled back, retry pending')}finally{running=false}};
+ const tick=async()=>{if(running)return;running=true;try{const result=await runPayoutTick(db,new Date(),{policy,ready});for(const run of result.floors.results||[])if(run.status==='partial')log.warn({period:run.window.periodKey},'Weekly floor has pending items; successful deductions are retained and will not repeat')}catch(error){log.error({error},'Automatic weekly payouts failed; transaction rolled back, retry pending')}finally{running=false}};
  const timer=setInterval(tick,60000);timer.unref?.();void tick();return timer;
 }

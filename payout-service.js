@@ -1,3 +1,4 @@
+import {applyWeeklyFloorPeriod,weeklyFloorWindowForPeriod} from './weekly-floors.js';
 import fs from 'node:fs/promises';
 import {calculatePayout,payoutWindow} from './automatic-payouts.js';
 
@@ -7,7 +8,8 @@ const mills=n=>Math.round(Number(n)*1000);
 export async function initAutomaticPayouts(db){
  const c=await db.connect();
  try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-payout-migration-v1'))");
- await c.query(await fs.readFile(new URL('./payout-schema.sql',import.meta.url),'utf8'));await c.query('COMMIT');
+ await c.query(await fs.readFile(new URL('./payout-schema.sql',import.meta.url),'utf8'));
+ await c.query(await fs.readFile(new URL('./weekly-floors.sql',import.meta.url),'utf8'));await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
@@ -36,10 +38,13 @@ async function activity(c,window,captainIds){
  WHERE c.id=ANY($3::bigint[]) GROUP BY c.id,w.cliq_alias,p.mode ORDER BY c.id`,[window.startAt,window.cutoffAt,captainIds])).rows;
 }
 
-// A period (floor + immutable classification snapshot + reservation) is one
-// transaction. A failed captain rolls the entire period back for a clean retry.
+// Wednesday floors commit independently before Thursday classification/reservation.
+// Pending/conflicting floors block new reservations, never consume a prior hold.
 export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
- const window=payoutWindow(now),c=await db.connect();
+ const window=payoutWindow(now);
+ const floorResult=await applyWeeklyFloorPeriod(db,weeklyFloorWindowForPeriod(window.periodKey),policy,now);
+ if(floorResult.status==='partial'||(floorResult.skipped&&floorResult.reason!=='before_activation'))throw fail('weekly_floor_incomplete');
+ const c=await db.connect();
  try{
   await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
   const control=(await c.query('SELECT enabled_at FROM automatic_payout_control WHERE id=1')).rows[0];
@@ -49,20 +54,7 @@ export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
   const rows=await activity(c,window,locked.rows.map(r=>r.id)),snapshots=[];
   await c.query('INSERT INTO automatic_payout_periods(period_key,start_at,cutoff_at,visible_at) VALUES($1,$2,$3,$4)',[window.periodKey,window.startAt,window.cutoffAt,window.fridayAt]);
   for(const row of rows){
-   let floor=0;
-   const eligibleFloor=row.status!=='disabled'&&(policy.floorConsumersOnly?row.consumption_count>0:row.production_count+row.consumption_count>0);
-   if(eligibleFloor){
-    const existing=await c.query(`SELECT id FROM ledger_entries WHERE captain_id=$1 AND entry_type='WEEKLY_DEDUCTION' AND reversed_at IS NULL AND metadata->>'type'='WEEKLY_FLOOR' AND
-     (metadata->>'weekEnd'=$2 OR (COALESCE(metadata->>'weekEnd','')='' AND created_at>=$3::timestamptz AND created_at<=$4::timestamptz))`,[row.id,window.periodKey,window.startAt,window.cutoffAt]);
-    if(existing.rowCount>1)throw fail('duplicate_weekly_floors_require_review');
-    if(!existing.rowCount){
-     floor=mills(policy.floorAmount??1);
-     if(!Number.isSafeInteger(floor)||floor<0)throw fail('invalid_floor_policy',400);
-     if(floor)await c.query(`INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,reference_id,description,metadata,created_at)
-      VALUES($1,$2,'WEEKLY_DEDUCTION','debit','automatic_weekly_floor',$3,'الأرضية الأسبوعية — الخميس 8 مساءً',$4::jsonb,$5)`,
-      [row.id,money(-floor),window.periodKey,JSON.stringify({type:'WEEKLY_FLOOR',weekEnd:window.periodKey,scheduledAt:window.cutoffAt}),window.cutoffAt]);
-    }
-   }
+   const floor=0; // Already posted by the Wednesday scheduler; never deduct again here.
    const r=calculatePayout({...row,current_balance:money(mills(row.current_balance)-floor-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-floor-mills(row.reserved))},policy);
    snapshots.push({...r,floorCharged:money(floor),previousReserved:row.reserved});
    if(mills(r.proposedAmount)>0){

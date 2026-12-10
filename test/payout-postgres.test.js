@@ -1,10 +1,11 @@
+import {applyWeeklyFloorPeriod,weeklyFloorWindow,weeklyFloorReport,runWeeklyFloorScheduler} from '../weekly-floors.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import pg from 'pg';
 import Fastify from 'fastify';
 import {initAutomaticPayouts,reserveAutomaticPayouts,reviewAutomaticPayout,payoutBalances,listAutomaticPayouts,setPayoutPreference,runPayoutScheduler,validateReceipt} from '../payout-service.js';
-import {registerPayoutRoutes,payoutDashboard,deliverPayoutNotifications} from '../payout-routes.js';
+import {registerPayoutRoutes,payoutDashboard,deliverPayoutNotifications,runPayoutTick} from '../payout-routes.js';
 
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
 test('weekly payouts on isolated PostgreSQL, including concurrency and legacy writers',{skip:!url},async t=>{
@@ -16,7 +17,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  const {initAdminWithdrawalsSchema}=await import('../admin-withdrawals.js');
  const repo=new URL('../',import.meta.url).pathname.split('/').filter(Boolean).at(-1),safeer=repo==='safeer-server';
  const policy={floorAmount:safeer?1:.75,floorConsumersOnly:safeer};
- const cutoff=new Date('2026-12-10T17:00:00Z'),friday=new Date('2026-12-10T21:00:00Z'),at='2026-12-09T12:00:00Z';
+ const cutoff=new Date('2026-12-10T17:00:00Z'),friday=new Date('2026-12-10T21:00:00Z'),at='2026-12-09T08:00:00Z';
  let app;
  try{
  await initDb();await ensureWithdrawalTables();await initAdminWithdrawalsSchema(db);await initAutomaticPayouts(db);await initAutomaticPayouts(db);
@@ -39,9 +40,24 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status) VALUES($1,5,'pending')",[cap['old-request']]);
  const ws=(await db.query("INSERT INTO weekly_settlements(week_start,week_end) VALUES('2026-11-27','2026-12-03') RETURNING id")).rows[0].id;
  await db.query("INSERT INTO weekly_settlement_items(settlement_id,captain_id,production,consumption,net,status) VALUES($1,$2,10,0,10,'due')",[ws,cap['old-settlement']]);
+ await captain('reversed-floor',10,1,1);const reversedFloor=await entry(cap['reversed-floor'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-09T08:30:00Z',{type:'WEEKLY_FLOOR',weekEnd:'2026-12-10'});await reverseLedgerEntry({entryId:reversedFloor,createdBy:uid,reason:'intentional isolated floor reversal'});
+ await captain('legacy-no-week',10,1,1);await entry(cap['legacy-no-week'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-09T09:00:00Z',{type:'WEEKLY_FLOOR'});
  await captain('existing-floor',10,1,1);await entry(cap['existing-floor'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-10T00:00:00+03:00',{type:'WEEKLY_FLOOR',weekEnd:'2026-12-10'});
  const originalCount=(await db.query('SELECT COUNT(*)::int n FROM ledger_entries')).rows[0].n;
  await t.test('activation never back-charges a completed historical week',async()=>{assert.equal((await reserveAutomaticPayouts(db,new Date('2026-12-04'),policy)).reason,'before_activation');assert.equal((await db.query('SELECT COUNT(*)::int n FROM ledger_entries')).rows[0].n,originalCount)});
+ await t.test('Wednesday noon catch-up applies missing fees before reservation and preserves prior/reversed fees',async()=>{
+  const tick=await runPayoutTick(db,new Date('2026-12-10T16:00:00Z'),{policy,ready:async()=>false});assert.equal(tick.payouts,null);
+  const [a,b]=await Promise.all([applyWeeklyFloorPeriod(db,weeklyFloorWindow(cutoff),policy,cutoff),applyWeeklyFloorPeriod(db,weeklyFloorWindow(cutoff),policy,cutoff)]);
+  assert.equal(a.status,'completed');assert.equal(b.status,'completed');
+  assert.equal((await db.query('SELECT COUNT(*)::int n FROM automatic_payout_periods')).rows[0].n,0);
+  const report=await weeklyFloorReport(db,'2026-12-10');assert.equal(report.run.status,'completed');
+  const old=report.items.find(i=>String(i.captain_id)===String(cap['existing-floor']));assert.equal(old.status,'existing');assert.equal(report.items.find(i=>String(i.captain_id)===String(cap['legacy-no-week'])).status,'existing');
+  assert.equal(report.items.find(i=>String(i.captain_id)===String(cap['reversed-floor'])).status,'reversed');
+  const consumer=(await db.query("SELECT amount,created_at FROM ledger_entries WHERE captain_id=$1 AND reference_type='weekly_floor_wednesday_noon'",[cap.consumer])).rows;
+  assert.equal(consumer.length,1);assert.equal(consumer[0].amount,(-policy.floorAmount).toFixed(3));assert.equal(consumer[0].created_at.toISOString(),'2026-12-09T09:00:00.000Z');
+  for(const name of ['inactive','disabled'])assert.equal((await db.query("SELECT 1 FROM ledger_entries WHERE captain_id=$1 AND reference_type='weekly_floor_wednesday_noon'",[cap[name]])).rowCount,0);
+  assert.equal((await applyWeeklyFloorPeriod(db,weeklyFloorWindow(cutoff),policy,cutoff)).newlyApplied,0);
+ });
  let result;
  await t.test('two simultaneous scheduler ticks commit exactly one atomic period',async()=>{
   const simultaneous=await Promise.allSettled([entry(cap.race,-2,'CONSUMPTION','2026-12-10T17:00:01Z',{type:'ORDER'}),reserveAutomaticPayouts(db,cutoff,policy),reserveAutomaticPayouts(db,cutoff,policy)]);
@@ -51,9 +67,9 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  const snapshot=name=>result.snapshots.find(x=>x.captainId===String(cap[name]));
  const item=async name=>(await db.query('SELECT * FROM automatic_payout_items WHERE captain_id=$1 ORDER BY id LIMIT 1',[cap[name]])).rows[0];
  await t.test('classification and each group floor are applied before reserve/minimum',async()=>{
-  assert.equal(snapshot('producer').classification,'PRODUCER');assert.equal(snapshot('producer').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('producer').floorCharged,safeer?'0.000':'0.750');
+  assert.equal(snapshot('producer').classification,'PRODUCER');assert.equal(snapshot('producer').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('producer').floorCharged,'0.000');
   assert.equal(snapshot('mixed').classification,'MIXED');assert.equal(snapshot('mixed').proposedAmount,safeer?'6.300':'6.475');
-  assert.equal(snapshot('consumer').classification,'CONSUMER');assert.equal(snapshot('consumer').proposedAmount,'0.000');assert.equal(snapshot('consumer').floorCharged,policy.floorAmount.toFixed(3));
+  assert.equal(snapshot('consumer').classification,'CONSUMER');assert.equal(snapshot('consumer').proposedAmount,'0.000');assert.equal(snapshot('consumer').floorCharged,'0.000');
   for(const name of ['inactive','negative','frozen','disabled','accumulate','old-request','old-settlement','below'])assert.equal(snapshot(name).proposedAmount,'0.000',name);
   assert.equal(snapshot('minimum').proposedAmount,'5.000');assert.equal(snapshot('mixed-minimum').proposedAmount,'5.000');assert.equal(snapshot('rounding').proposedAmount,'7.000');
   assert.equal(snapshot('late-income').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('late-spend').proposedAmount,safeer?'7.000':'6.250');
@@ -107,7 +123,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  });
  await t.test('authenticated API guards, receipts and captain preference ownership',async()=>{
   app=Fastify();const requireRoles=(...roles)=>async(req,reply)=>{const role=req.headers['x-test-role'];req.user={role,sub:uid,captainId:req.headers['x-captain-id']||cap.producer};if(!roles.includes(role))return reply.code(403).send({error:'forbidden'})};registerPayoutRoutes(app,{db,requireRoles});await app.ready();
-  for(const role of ['captain','none'])for(const path of ['/api/automatic-payouts','/api/automatic-payouts/dashboard'])assert.equal((await app.inject({url:path,headers:{'x-test-role':role}})).statusCode,403);
+  for(const role of ['captain','none'])for(const path of ['/api/automatic-payouts','/api/automatic-payouts/dashboard','/api/automatic-payouts/floors'])assert.equal((await app.inject({url:path,headers:{'x-test-role':role}})).statusCode,403);
   const paid=await item('producer');assert.equal((await app.inject({url:'/api/automatic-payouts/'+paid.id+'/receipt',headers:{'x-test-role':'captain','x-captain-id':String(cap.mixed)}})).statusCode,404);
   const receipt=await app.inject({url:'/api/automatic-payouts/'+paid.id+'/receipt',headers:{'x-test-role':'captain','x-captain-id':String(cap.producer)}});assert.equal(receipt.statusCode,200);assert.match(receipt.headers['content-type'],/image\/png/);
   const response=await app.inject({url:'/api/captain/automatic-payouts',headers:{'x-test-role':'captain','x-captain-id':String(cap.mixed)}});assert.equal(response.json().mode,'accumulate');assert.ok(response.json().rows.every(r=>String(r.captain_id)===String(cap.mixed)));
@@ -119,17 +135,21 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
   await db.query("INSERT INTO admin_withdrawals(expense_date,category,title,reason,amount,request_id) VALUES('2026-12-11','operations','test','isolated test',2,$1)",[randomUUID()]);assert.equal(Number((await payoutDashboard(db)).actualProfit),Number((value-2).toFixed(3)));
   await db.query("INSERT INTO admin_withdrawals(expense_date,category,title,reason,amount,request_id) VALUES('2026-12-11','owner','test','isolated test',3,$1)",[randomUUID()]);assert.equal(Number((await payoutDashboard(db)).actualProfit),Number((value-2).toFixed(3)));
  });
- await t.test('a failed floor audit rolls the entire next period back for retry',async()=>{
+ await t.test('conflicting fees block payout; other missing fees post once and resume safely',async()=>{
+  for(const name of ['late-spend','race'])await entry(cap[name],policy.floorAmount,'RECHARGE','2026-12-12T12:00:00Z');
   await captain('bad-next-period',10,0,0);const id=cap['bad-next-period'];await entry(id,1,'PRODUCTION','2026-12-12T12:00:00Z',{type:'ORDER'});await entry(id,-1,'CONSUMPTION','2026-12-12T12:00:00Z',{type:'ORDER'});
   for(let i=0;i<2;i++)await entry(id,-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-16T12:00:00Z',{type:'WEEKLY_FLOOR',weekEnd:'2026-12-17'});
-  const total=(await db.query('SELECT COUNT(*)::int n FROM ledger_entries')).rows[0].n;
-  await assert.rejects(reserveAutomaticPayouts(db,new Date('2026-12-17T17:00:00Z'),policy),/duplicate_weekly_floors_require_review/);
-  assert.equal((await db.query('SELECT COUNT(*)::int n FROM ledger_entries')).rows[0].n,total);assert.equal((await db.query("SELECT 1 FROM automatic_payout_periods WHERE period_key='2026-12-17'")).rowCount,0);
-  // Correct the isolated test fixture only, then exercise offline recovery.
+  await assert.rejects(reserveAutomaticPayouts(db,new Date('2026-12-17T17:00:00Z'),policy),/weekly_floor_incomplete/);
+  assert.equal((await db.query("SELECT 1 FROM automatic_payout_periods WHERE period_key='2026-12-17'")).rowCount,0);
+  let report=await weeklyFloorReport(db,'2026-12-17');assert.equal(report.run.status,'partial');assert.equal(report.items.find(i=>String(i.captain_id)===String(id)).status,'conflict');
+  assert.equal((await applyWeeklyFloorPeriod(db,weeklyFloorWindow('2026-12-17T17:00:00Z'),policy,new Date('2026-12-17T17:00:00Z'))).newlyApplied,0);
   const extra=(await db.query("SELECT id FROM ledger_entries WHERE captain_id=$1 AND metadata->>'weekEnd'='2026-12-17' ORDER BY id DESC LIMIT 1",[id])).rows[0].id;
   await reverseLedgerEntry({entryId:extra,createdBy:uid,reason:'isolated duplicate fixture correction'});
   await runPayoutScheduler(db,new Date('2026-12-17T18:00:00Z'),policy);assert.equal((await db.query("SELECT 1 FROM automatic_payout_periods WHERE period_key='2026-12-17'")).rowCount,1);
+  report=await weeklyFloorReport(db,'2026-12-17');assert.equal(report.run.status,'completed');
   assert.equal((await runPayoutScheduler(db,new Date('2026-12-17T18:00:00Z'),policy)).processed,0);
+  assert.equal((await db.query("SELECT 1 FROM ledger_entries WHERE reference_type='weekly_floor_wednesday_noon' GROUP BY captain_id,reference_id HAVING COUNT(*)>1")).rowCount,0);
  });
+
  }finally{await app?.close();await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
