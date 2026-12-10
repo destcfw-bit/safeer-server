@@ -1,6 +1,6 @@
 import {runWeeklyFloorScheduler,weeklyFloorReport} from './weekly-floors.js';
 import fs from 'node:fs/promises';
-import {payoutBalances,listAutomaticPayouts,reviewAutomaticPayout,setPayoutPreference,runPayoutScheduler} from './payout-service.js';
+import {reconcileRechargeReservations,payoutBalances,listAutomaticPayouts,reviewAutomaticPayout,setPayoutPreference,runPayoutScheduler} from './payout-service.js';
 
 export async function payoutDashboard(db){
  const c=await db.connect();try{
@@ -33,6 +33,7 @@ export function registerPayoutRoutes(app,{db,requireRoles}){
  app.get('/api/automatic-payouts/dashboard',staff,async()=>payoutDashboard(db));
  app.post('/api/automatic-payouts/:id/review',staff,async req=>{
   if(!/^\d+$/.test(req.params.id))throw Object.assign(Error('invalid_id'),{statusCode:400});
+  if(req.body?.action==='transferred'&&(req.body.expectedAmount==null||!Number.isFinite(Number(req.body.expectedAmount))))throw Object.assign(Error('حدّث قائمة المستحقات قبل تأكيد التحويل؛ يلزم اعتماد المبلغ الظاهر حاليًا'),{statusCode:409});
   return reviewAutomaticPayout(db,req.params.id,{...req.body,userId:req.user.sub});
  });
  app.get('/api/automatic-payouts/:id/receipt',{preHandler:[requireRoles('admin','accountant','captain')]},async(req,reply)=>{
@@ -63,6 +64,7 @@ export async function deliverPayoutNotifications(db){
 }
 
 export async function runPayoutTick(db,now=new Date(),{policy={},ready=async()=>true}={}){
+ await reconcileRechargeReservations(db,policy);
  const floors=await runWeeklyFloorScheduler(db,now,policy);
  let payouts=null;
  if(await ready()){payouts=await runPayoutScheduler(db,now,policy);await deliverPayoutNotifications(db)}

@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS automatic_payout_notifications (
 -- Every ledger writer takes the same captain lock. Protect reservations even in
 -- legacy/manual/WhatsApp debit paths, not just the new HTTP endpoints.
 CREATE OR REPLACE FUNCTION protect_automatic_payout_balance() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE cap BIGINT; held NUMERIC; bal NUMERIC; delta NUMERIC;
+DECLARE cap BIGINT; held NUMERIC; bal NUMERIC; delta NUMERIC; earned NUMERIC; unresolved INTEGER;
 BEGIN
  cap := CASE WHEN TG_OP='DELETE' THEN OLD.captain_id ELSE NEW.captain_id END;
  PERFORM id FROM captains WHERE id=cap FOR UPDATE;
@@ -57,6 +57,21 @@ BEGIN
      SELECT COALESCE(SUM(amount),0) INTO bal FROM ledger_entries WHERE captain_id=cap;
      IF bal+delta<held THEN RAISE EXCEPTION 'automatic_payout_funds_reserved' USING ERRCODE='P0001'; END IF;
    END IF;
+   -- Also reject an older application writer attempting to pay prepaid capital.
+   IF TG_OP='INSERT' AND NEW.entry_type='WITHDRAWAL' AND NEW.reference_type='automatic_payout' THEN
+     WITH RECURSIVE roots AS (
+       SELECT l.id,l.captain_id,CASE WHEN l.entry_type='REVERSAL' THEN COALESCE(l.metadata->>'originalEntryType',l.entry_type) ELSE l.entry_type END kind,
+         l.reference_type ref,ARRAY[l.id]::bigint[] path
+       FROM ledger_entries l WHERE l.captain_id=cap AND l.reversed_entry_id IS NULL
+       UNION ALL
+       SELECT l.id,l.captain_id,r.kind,r.ref,r.path||l.id
+       FROM ledger_entries l JOIN roots r ON l.reversed_entry_id=r.id AND l.captain_id=r.captain_id
+       WHERE l.captain_id=cap AND NOT(l.id=ANY(r.path))
+     ) SELECT COALESCE(SUM(l.amount),0)-GREATEST(0,COALESCE(SUM(l.amount) FILTER(WHERE r.kind='RECHARGE' OR r.ref='recharge_code'),0)),
+       COUNT(*) FILTER(WHERE r.id IS NULL)::int
+       INTO earned,unresolved FROM ledger_entries l LEFT JOIN roots r ON r.id=l.id WHERE l.captain_id=cap;
+     IF unresolved>0 OR earned+delta<held THEN RAISE EXCEPTION 'payout_recharge_protected' USING ERRCODE='P0001'; END IF;
+   END IF;
  END IF;
  IF TG_OP='DELETE' THEN RETURN OLD; END IF;
  RETURN NEW;
@@ -64,3 +79,6 @@ END $$;
 DROP TRIGGER IF EXISTS automatic_payout_balance_guard ON ledger_entries;
 CREATE TRIGGER automatic_payout_balance_guard BEFORE INSERT OR UPDATE OR DELETE ON ledger_entries
  FOR EACH ROW EXECUTE FUNCTION protect_automatic_payout_balance();
+
+-- Existing reservations must be checked against the earned-only funding basis.
+ALTER TABLE automatic_payout_items ADD COLUMN IF NOT EXISTS funding_version INTEGER NOT NULL DEFAULT 1;
