@@ -48,6 +48,31 @@ test('small-producer current-week backfill respects frozen classifications and p
   await assert.rejects(db.query("INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount) VALUES('2026-12-10',$1,'MIXED',4,0)",[cap.mixed]),/check constraint/);
   await assert.rejects(db.query("INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount) VALUES('2026-12-10',$1,'PRODUCER',0,0)",[cap.one]),/check constraint/);
  });
+ await t.test('zero legacy dues cannot hide producers or mixed captains; positive dues remain blocked',async()=>{
+  await captain('zero-legacy',360.75,'PRODUCER','legacy_pending');
+  await captain('zero-mixed',20,'MIXED','legacy_pending');
+  await captain('positive-legacy',30,'PRODUCER','legacy_pending');
+  await captain('zero-accumulate',30,'PRODUCER','legacy_pending');
+  await captain('zero-kept',30,'PRODUCER','legacy_pending');
+  await captain('zero-recharge',.5,'PRODUCER','legacy_pending');
+  const ws=(await db.query("INSERT INTO weekly_settlements(week_start,week_end) VALUES('2026-10-09','2026-10-15') RETURNING id")).rows[0].id;
+  for(const name of ['zero-legacy','zero-mixed','positive-legacy','zero-accumulate','zero-kept','zero-recharge'])
+   await db.query("INSERT INTO weekly_settlement_items(settlement_id,captain_id,production,net,amount_due,status) VALUES($1,$2,241,241,$3,'due')",[ws,cap[name],name==='positive-legacy'?5:0]);
+  await db.query("INSERT INTO automatic_payout_preferences(captain_id,mode) VALUES($1,'accumulate')",[cap['zero-accumulate']]);await item('zero-kept','kept');
+  await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at) VALUES($1,100,'RECHARGE','credit','2026-12-09T08:00Z')",[cap['zero-recharge']]);
+  await db.query("UPDATE automatic_payout_periods SET snapshots=$1 WHERE period_key='2026-12-10'",[JSON.stringify(snapshots)]);
+  await db.query("DELETE FROM system_settings WHERE key='producer_small_payouts_v4_2026-12-10'");
+  await db.query("INSERT INTO system_settings(key,value) VALUES('producer_small_payouts_v3_2026-12-10',jsonb_build_object('status','completed')) ON CONFLICT(key) DO UPDATE SET value=EXCLUDED.value");
+  const before=(await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,legacy=(await db.query('SELECT * FROM weekly_settlement_items ORDER BY id')).rows;
+  await Promise.all([backfillSmallProducerPayouts(db,now),backfillSmallProducerPayouts(db,now)]);
+  const get=async name=>(await db.query("SELECT * FROM automatic_payout_items WHERE captain_id=$1 AND period_key='2026-12-10'",[cap[name]])).rows[0];
+  assert.equal((await get('zero-legacy')).amount,'359.750');assert.equal((await get('zero-mixed')).amount,'14.000');assert.equal((await get('zero-mixed')).classification,'MIXED');
+  for(const name of ['positive-legacy','zero-accumulate','zero-recharge'])assert.equal(await get(name),undefined,name);
+  assert.equal((await get('zero-kept')).status,'kept');
+  assert.deepEqual((await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,before);
+  assert.deepEqual((await db.query('SELECT * FROM weekly_settlement_items ORDER BY id')).rows,legacy);
+  await backfillSmallProducerPayouts(db,now);assert.equal((await db.query("SELECT 1 FROM automatic_payout_items WHERE captain_id=$1",[cap['zero-legacy']])).rowCount,1);
+ });
  await t.test('future weekly reservation starts with the producer threshold',async()=>{
   const id=await captain('next',0);await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata) VALUES($1,1.002,'PRODUCTION','credit','2026-12-15T08:00Z','{\"type\":\"ORDER\"}')",[id]);
   await reserveAutomaticPayouts(db,new Date('2026-12-17T17:00Z'),{floorAmount:0});assert.equal((await db.query("SELECT amount FROM automatic_payout_items WHERE captain_id=$1 AND period_key='2026-12-17'",[id])).rows[0].amount,'0.002');

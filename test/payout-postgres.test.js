@@ -39,7 +39,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  await captain('kept',10);await captain('cancelled',10);await captain('old-request',10);await captain('old-settlement',10);
  await db.query("INSERT INTO captain_withdrawal_requests(captain_id,amount,status) VALUES($1,5,'pending')",[cap['old-request']]);
  const ws=(await db.query("INSERT INTO weekly_settlements(week_start,week_end) VALUES('2026-11-27','2026-12-03') RETURNING id")).rows[0].id;
- await db.query("INSERT INTO weekly_settlement_items(settlement_id,captain_id,production,consumption,net,status) VALUES($1,$2,10,0,10,'due')",[ws,cap['old-settlement']]);
+ await db.query("INSERT INTO weekly_settlement_items(settlement_id,captain_id,production,consumption,net,amount_due,status) VALUES($1,$2,10,0,10,10,'due')",[ws,cap['old-settlement']]);
  await captain('reversed-floor',10,1,1);const reversedFloor=await entry(cap['reversed-floor'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-09T08:30:00Z',{type:'WEEKLY_FLOOR',weekEnd:'2026-12-10'});await reverseLedgerEntry({entryId:reversedFloor,createdBy:uid,reason:'intentional isolated floor reversal'});
  await captain('legacy-no-week',10,1,1);await entry(cap['legacy-no-week'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-09T09:00:00Z',{type:'WEEKLY_FLOOR'});
  await captain('existing-floor',10,1,1);await entry(cap['existing-floor'],-policy.floorAmount,'WEEKLY_DEDUCTION','2026-12-10T00:00:00+03:00',{type:'WEEKLY_FLOOR',weekEnd:'2026-12-10'});
