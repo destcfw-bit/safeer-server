@@ -46,7 +46,7 @@ export async function previewAutomaticPayouts(db,now=new Date(),policy={}){
     "COALESCE(SUM(le.amount) FILTER(WHERE le.created_at < $2::timestamptz OR (le.entry_type='REVERSAL' AND EXISTS(SELECT 1 FROM ledger_entries orig WHERE orig.id=le.reversed_entry_id AND orig.created_at < $2::timestamptz))),0)::text cutoff_balance, "+
     "COUNT(*) FILTER(WHERE le.entry_type='PRODUCTION' AND le.reversed_at IS NULL AND le.created_at >= $1::timestamptz AND le.created_at < $2::timestamptz AND COALESCE(le.reference_type,'') <> 'green_partial' AND le.metadata->>'type' IN ('PASSENGER','ORDER'))::int production_count, "+
     "COUNT(*) FILTER(WHERE le.entry_type='CONSUMPTION' AND le.reversed_at IS NULL AND le.created_at >= $1::timestamptz AND le.created_at < $2::timestamptz AND COALESCE(le.reference_type,'') <> 'green_partial' AND le.metadata->>'type' IN ('PASSENGER','ORDER'))::int consumption_count, "+
-    "EXISTS(SELECT 1 FROM weekly_settlement_items w WHERE w.captain_id=c.id AND w.status='due') legacy_pending "+
+    "EXISTS(SELECT 1 FROM weekly_settlement_items w WHERE w.captain_id=c.id AND w.status='due' AND w.amount_due>0) legacy_pending "+
     "FROM captains c LEFT JOIN ledger_entries le ON le.captain_id=c.id GROUP BY c.id",
     [window.startAt,window.cutoffAt]);
   const order={PRODUCER:0,MIXED:1,CONSUMER:2,NO_ACTIVITY:3};
