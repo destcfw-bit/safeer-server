@@ -133,7 +133,7 @@ BEGIN
  AND r.kind NOT IN ('RECHARGE','WITHDRAWAL','FRIDAY_SETTLEMENT') AND COALESCE(r.ref,'') NOT IN ('recharge_code','automatic_payout','friday_payment')
  AND ((r.kind IN ('PRODUCTION','CONSUMPTION') AND r.meta->>'type' IN ('PASSENGER','ORDER')) OR r.kind='WEEKLY_DEDUCTION' OR r.original_amount<0);
  maximum:=CASE WHEN item.classification='PRODUCER' THEN GREATEST(0,work-1) ELSE FLOOR(GREATEST(0,work)*700)/1000 END;
- IF -NEW.amount>maximum THEN RAISE EXCEPTION 'payout_weekly_work_protected'; END IF;
+ IF -NEW.amount>maximum AND NOT (NEW.created_by_user_id IS NOT NULL AND item.status='transferred' AND item.reviewed_by=NEW.created_by_user_id) THEN RAISE EXCEPTION 'payout_weekly_work_protected'; END IF;
  RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS weekly_payout_source_guard ON ledger_entries;
