@@ -138,3 +138,13 @@ BEGIN
 END $$;
 DROP TRIGGER IF EXISTS weekly_payout_source_guard ON ledger_entries;
 CREATE TRIGGER weekly_payout_source_guard BEFORE INSERT ON ledger_entries FOR EACH ROW EXECUTE FUNCTION protect_weekly_payout_source();
+
+CREATE TABLE IF NOT EXISTS payout_share_links (
+ id BIGSERIAL PRIMARY KEY,
+ period_key DATE NOT NULL REFERENCES automatic_payout_periods(period_key),
+ nonce TEXT NOT NULL UNIQUE,
+ created_by BIGINT REFERENCES users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ revoked_by BIGINT REFERENCES users(id), revoked_at TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS payout_share_one_active_week
+ ON payout_share_links(period_key) WHERE revoked_at IS NULL;

@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+
+const controller=readFileSync(new URL('../payout-transfer.js',import.meta.url),'utf8');
+class Element {
+ constructor(){this.children=[];this.events={};this.dataset={};this.files=[]}
+ append(...children){this.children.push(...children)}
+ replaceChildren(...children){this.children=children}
+ addEventListener(type,handler){this.events[type]=handler}
+ showModal(){this.open=true}
+ close(){this.open=false;this.events.close?.()}
+ find(text){return this.textContent===text?this:this.children.map(child=>child.find(text)).find(Boolean)}
+}
+test('a shared view removes a confirmed payout locally and observes another holder’s confirmation',async()=>{
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)};
+ const first={id:'1',name:'Test One',amount:'2.000',identifier:'first',needsReview:false};
+ const second={id:'2',name:'Test Two',amount:'3.000',identifier:'second',needsReview:false};
+ let rows=[first,second],poll,posts=0;
+ runInNewContext(controller,{
+  document:{getElementById:get,createElement:()=>new Element(),addEventListener(){}},
+  window:{addEventListener(){}},location:{hash:'#'+'a'.repeat(48)+'.'+'b'.repeat(43)},
+  setInterval:fn=>{poll=fn},
+  fetch:async(url,options)=>{
+   assert.equal(options.credentials,'omit');
+   if(options.method==='POST'){
+    assert.equal(url,'/api/payout-transfer/1/confirm');
+    assert.deepEqual(JSON.parse(options.body),{expectedAmount:'2.000'});
+    posts++;rows=rows.filter(item=>item.id!=='1');
+    return {ok:true,json:async()=>({ok:true,status:'transferred'})};
+   }
+   return {ok:true,json:async()=>({rows,group:'Test',period:'2026-12-10',visibleAt:'2026-12-10T17:00Z'})};
+  }
+ });
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ await tick();
+ assert.equal(get('rows').children.length,2);
+ get('rows').find('تم التحويل').events.click();
+ assert.equal(get('confirmDialog').open,true);
+ await get('submit').onclick();await tick();
+ assert.equal(posts,1);assert.equal(get('rows').children.length,1);assert.ok(get('rows').find(second.name));
+ rows=[{...second,needsReview:true}];poll();await tick();
+ assert.equal(get('rows').find('تم التحويل'),undefined);
+ rows=[];poll();await tick();assert.ok(get('rows').find('لا توجد حوالات معلّقة في هذه الدفعة.'));
+});

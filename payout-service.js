@@ -210,7 +210,7 @@ export function validateReceipt(value){
  return {mime:m[1],data};
 }
 
-export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note='',expectedAmount}={},now=new Date()){
+export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note='',expectedAmount}={},now=new Date(),shareId=null){
  if(!['transferred','cancelled','kept'].includes(action))throw fail('invalid_action',400);
  if(action==='transferred'){await reconcileRechargeReservations(db);await reconcileWeeklyPayouts(db,now);}
  const image=validateReceipt(receipt),c=await db.connect();
@@ -220,6 +220,12 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   if(!found)throw fail('payout_not_found',404);
   await c.query('SELECT id FROM captains WHERE id=$1 FOR UPDATE',[found.captain_id]);
   const item=(await c.query('SELECT i.*,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id WHERE i.id=$1 FOR UPDATE OF i',[id])).rows[0];
+  if(shareId!=null){
+   const authorized=await c.query(`SELECT s.id FROM payout_share_links s JOIN automatic_payout_periods p USING(period_key)
+    WHERE s.id=$1 AND s.period_key=$2 AND s.revoked_at IS NULL AND clock_timestamp()>=p.visible_at
+    AND clock_timestamp()<p.cutoff_at+INTERVAL '7 days' FOR SHARE OF s`,[shareId,item.period_key]);
+   if(!authorized.rowCount)throw fail('رابط التحويل غير صالح أو انتهت مدته',403);
+  }
   if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
@@ -250,7 +256,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
     [item.captain_id,item.amount,correction?.repayment_reference||String(id),JSON.stringify({type:'AUTOMATIC_PAYOUT',periodKey:String(item.period_key).slice(0,10),classification:item.classification}),userId||null,new Date(now)])).rows[0];
    await c.query('UPDATE automatic_payout_items SET ledger_entry_id=$2 WHERE id=$1',[id,entry.id]);
   }
-  await c.query('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES($1,$2,\'automatic_payout\',$3,$4::jsonb)',[userId||null,'payout.'+action,String(id),JSON.stringify({amount:item.amount,captainId:item.captain_id})]);
+  await c.query('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES($1,$2,\'automatic_payout\',$3,$4::jsonb)',[userId||null,'payout.'+action,String(id),JSON.stringify({amount:item.amount,captainId:item.captain_id,...(shareId!=null?{source:'payout_share',shareId}:{})})]);
   await c.query('INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
    [item.captain_id,id,action,action==='transferred'?`تم تحويل ${item.amount} د.أ وأرشفة الحوالة.`:`تم ${action==='kept'?'إبقاء':'إلغاء تحويل'} ${item.amount} د.أ وإتاحة المبلغ في رصيدك.`]);
   await c.query('COMMIT');return {ok:true,status:action};
@@ -286,11 +292,11 @@ export async function currentReopenedLimits(db, items, cutoffAt) {
   return limits;
 }
 
-export async function listAutomaticPayouts(db,{captainId=null,now=new Date()}={}){
+export async function listAutomaticPayouts(db,{captainId=null,now=new Date(),pendingOnly=false}={}){
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
  i.receipt_data IS NOT NULL has_receipt,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
- WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
- ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey])).rows;
+ WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND (NOT $4::boolean OR i.status='reserved') AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
+ ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey,pendingOnly])).rows;
  const reopened=rows.filter(item=>item.status==='reserved' && item.policy_limit_at_reopen!=null);
  if(reopened.length){
   const limits=await currentReopenedLimits(db,reopened,reopened[0].cutoff_at);

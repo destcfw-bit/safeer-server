@@ -33,6 +33,31 @@
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
  panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. المختلط يحتفظ بـ30% والحد الأدنى لتحويله 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي شغل الأسبوع المنتهي فقط؛ أرصدة الأسابيع السابقة خارج التحويل ومحفوظة في الحساب.'),status,cards);
+ // Link holders can confirm only this group's current weekly payouts.
+ if(!captainPage){
+  const tools=el('div',null,'payout-actions'),feedback=el('p');
+  feedback.setAttribute('role','status');
+  const fallback=el('input');fallback.readOnly=true;fallback.hidden=true;
+  fallback.setAttribute('aria-label','رابط التحويل للنسخ');fallback.dir='ltr';
+  const share=button('نسخ رابط التحويل',async()=>{
+   try{
+    const data=await api('/api/automatic-payouts/share',{});
+    const url=new URL(data.path,location.origin).href;
+    try{await navigator.clipboard.writeText(url);fallback.hidden=true;fallback.value='';feedback.textContent='تم نسخ رابط تحويل دفعة '+data.period}
+    catch{fallback.hidden=false;fallback.value=url;fallback.focus();fallback.select();feedback.textContent='انسخ رابط التحويل المحدد'}
+   }catch(error){feedback.textContent=error.message}
+  });
+  const revoke=button('إيقاف الرابط',async()=>{
+   if(!confirm('إيقاف رابط التحويل الحالي عند كل من استلمه؟'))return;
+   try{await api('/api/automatic-payouts/share',{},'DELETE');fallback.value='';fallback.hidden=true;feedback.textContent='تم إيقاف الرابط. يمكنك نسخ رابط جديد.'}
+   catch(error){feedback.textContent=error.message}
+  });
+  share.className='btn btn-primary';tools.append(share,revoke);
+  const shareControls=el('div');shareControls.id='weekly-payout-share';
+  shareControls.append(tools,feedback,fallback);
+  const header=document.querySelector('#appScreen main.main > header');
+  if(header)header.after(shareControls);else panel.prepend(shareControls);
+ }
  const periodLabel=el('p');panel.append(periodLabel);
  let currentRows=[],busy=false,lastToken='',dashboard;
  const search=el('input');search.type='search';search.id='payoutSearch';search.placeholder='ابحث بالاسم أو الرقم أو الكليك';search.setAttribute('aria-label','بحث في المستحقات');search.style.cssText='flex:1;min-width:180px;max-width:100%';
@@ -117,6 +142,19 @@
    else{const summary=await api('/api/automatic-payouts/dashboard');renderCards(cards,summary);renderCards(dashboard,summary,true);const fees=await api('/api/automatic-payouts/floors');floorStatus.textContent=fees.run?'أرضية الأربعاء 12 الظهر — أسبوع '+fees.run.period_key+' | تم الخصم: '+fees.run.applied_count+' | موجودة سابقًا: '+fees.run.existing_count+' | تحتاج مراجعة: '+(Number(fees.run.pending_count)+Number(fees.run.conflict_count)):'أرضية الأربعاء 12 الظهر: لم تكتمل المعالجة بعد.';message('عدد الحوالات المحجوزة: '+currentRows.filter(r=>r.status==='reserved').length)}
   }catch(e){message(e.message)}finally{busy=false}
  }
+ if(!captainPage){
+  let revision='',checking=false;
+  setInterval(async()=>{
+   if(checking||busy||document.hidden||!token()||!document.getElementById('view-settlements')?.classList.contains('active'))return;
+   checking=true;
+   try{
+    const next=JSON.stringify(await api('/api/automatic-payouts/share-state'));
+    if(next!==revision){await refresh();revision=next}
+   }catch{revision=''}
+   finally{checking=false}
+  },5000);
+ }
+ globalThis.addEventListener?.('focus',refresh);
  document.querySelector('[data-view="settlements"]')?.addEventListener('click',refresh);
  setInterval(()=>{const next=token();if(next!==lastToken){lastToken=next;if(!next){currentRows=[];renderedRecords=[];search.value='';searchSummary.textContent='';searchEmpty.hidden=true;rows.replaceChildren();archiveRows.replaceChildren();cards.replaceChildren();dashboard?.replaceChildren()}else void refresh()}},2000);
  setInterval(()=>{if(!document.hidden)void refresh()},60000);void refresh();
