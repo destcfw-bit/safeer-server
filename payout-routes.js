@@ -27,6 +27,7 @@ export async function payoutDashboard(db){
 
 export function registerPayoutRoutes(app,{db,requireRoles}){
  const staff={preHandler:[requireRoles('admin','accountant')]},captain={preHandler:[requireRoles('captain')]};
+ app.get('/recharge-code.js',async(_req,reply)=>reply.type('application/javascript').header('Cache-Control','public, max-age=300').send(await fs.readFile(new URL('./recharge-code.cjs',import.meta.url),'utf8')));
  app.get('/payout-ui.js',async(_req,reply)=>reply.type('application/javascript').send(await fs.readFile(new URL('./payout-ui.js',import.meta.url),'utf8')));
  app.get('/api/automatic-payouts',staff,async()=>listAutomaticPayouts(db));
  app.get('/api/automatic-payouts/floors',staff,async req=>weeklyFloorReport(db,req.query?.period));
