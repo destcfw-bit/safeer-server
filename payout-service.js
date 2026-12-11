@@ -219,11 +219,12 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   const found=(await c.query('SELECT captain_id FROM automatic_payout_items WHERE id=$1',[id])).rows[0];
   if(!found)throw fail('payout_not_found',404);
   await c.query('SELECT id FROM captains WHERE id=$1 FOR UPDATE',[found.captain_id]);
-  const item=(await c.query('SELECT i.*,p.visible_at,p.cutoff_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) WHERE i.id=$1 FOR UPDATE OF i',[id])).rows[0];
+  const item=(await c.query('SELECT i.*,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id WHERE i.id=$1 FOR UPDATE OF i',[id])).rows[0];
   if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){
+   if(item.policy_limit_at_reopen!=null && mills(item.policy_limit_at_reopen)<mills(item.amount))throw fail('هذه الحوالة مستردة وتحتاج مراجعة مبلغها قبل الدفع');
    if(payoutWindow(item.cutoff_at).periodKey!==payoutWindow(now).periodKey)throw fail('هذا الحجز من أسبوع سابق؛ مستحقات الدفع للأسبوع المنتهي فقط');
    if(item.weekly_policy_version<1)throw fail('الحجز بانتظار تصحيح صافي الأسبوع؛ حدّث القائمة');
    if(item.funding_version<2)throw fail('الحجز بانتظار تصحيح مصدر الرصيد؛ حدّث القائمة');
@@ -262,7 +263,7 @@ export async function setPayoutPreference(db,id,mode){
 
 export async function listAutomaticPayouts(db,{captainId=null,now=new Date()}={}){
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
- i.receipt_data IS NOT NULL has_receipt,p.visible_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id
+ i.receipt_data IS NOT NULL has_receipt,p.visible_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
  WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
  ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey])).rows;
  return {ok:true,window:payoutWindow(now),rows};

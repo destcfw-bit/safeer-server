@@ -67,6 +67,8 @@
   for(const r of [...pending,...past]){
    const card=el('article',null,'payout-record');card.append(el('h4',(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount)),el('small',r.period_key+' | '+labels[r.status]));
    line(card,'الاسم',r.name);line(card,'الرقم',r.phone);line(card,'الكليك',r.payout_identifier);line(card,'المبلغ',r.amount);
+   const needsReview=r.status==='reserved'&&r.policy_limit_at_reopen!=null&&Number(r.policy_limit_at_reopen)<Number(r.amount);
+   if(needsReview)card.append(el('p','مراجعة قبل الدفع — المستحق الأصلي '+cash(r.amount)+'، والمتاح حسب قاعدة الأسبوع وقت التصحيح '+cash(r.policy_limit_at_reopen)+'.'));
    const wholeMessage=[(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount),r.period_key+' | '+labels[r.status],...['الاسم','الرقم','الكليك','المبلغ'].map((label,i)=>label+': '+([r.name,r.phone,r.payout_identifier,r.amount][i]||'غير مسجل'))].join('\n');
    card.append(button('نسخ الرسالة كاملة',()=>copy(wholeMessage)));
    renderedRecords.push({card,item:r});
@@ -75,7 +77,7 @@
     let image=null;const upload=el('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';upload.setAttribute('aria-label','صورة التحويل (اختياري)');
     upload.onchange=async()=>{image=null;const file=upload.files[0];if(!file)return;if(file.size>5*1024*1024){message('أقصى حجم للصورة 5 ميغابايت');upload.value='';return}try{image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})}catch{message('تعذر قراءة الصورة')}};
     card.append(upload);const actions=el('div',null,'payout-actions');
-    for(const [action,label] of [['transferred','تم التحويل'],['cancelled','إلغاء'],['kept','إبقاء الرصيد']])actions.append(button(label,async()=>{
+    for(const [action,label] of [['transferred','تم التحويل'],['cancelled','إلغاء'],['kept','إبقاء الرصيد']].filter(([action])=>action!=='transferred'||!needsReview))actions.append(button(label,async()=>{
      if(action==='transferred'&&upload.files.length&&!image)throw Error('انتظر اكتمال تحميل الصورة');
      if(!confirm(label+' — '+r.name+' — '+cash(r.amount)+'؟'))return;
      await api('/api/automatic-payouts/'+r.id+'/review',{action,expectedAmount:r.amount,...(action==='transferred'&&image?{receipt:image}:{})});

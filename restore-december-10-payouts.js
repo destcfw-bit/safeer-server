@@ -53,15 +53,15 @@ export async function restoreDecember10Payouts(db, now = new Date()) {
       const reversalId = reversal.rows[0].id;
       await client.query('UPDATE payout_transfer_reopenings SET reversal_id=$2 WHERE item_id=$1', [item.id,reversalId]);
 
-      // Validate older reservations under the current rules before publishing them.
-      if (item.weekly_policy_version < 1 || item.funding_version < 2) {
+      // Restore the acknowledged liability in full. Record the current policy ceiling separately.
+      {
         const funds = (await payoutFundingRows(client,[item.captain_id],item.cutoff_at)).get(String(item.captain_id));
         const held = (await client.query("SELECT COALESCE(sum(amount),0) held FROM automatic_payout_items WHERE captain_id=$1 AND status='reserved'",[item.captain_id])).rows[0].held;
         const eligible = calculatePayout({...funds, id:item.captain_id, status:'active',production_count:1,
           consumption_count:item.classification==='MIXED'?1:0,
           current_balance:((mills(funds.current_balance)-mills(held))/1000).toFixed(3),
           cutoff_balance:((mills(funds.cutoff_balance)-mills(held))/1000).toFixed(3)});
-        if (mills(eligible.proposedAmount) < mills(item.amount)) throw Error('المستحق القديم يتجاوز صافي الأسبوع للحوالة ' + item.id);
+        await client.query('UPDATE payout_transfer_reopenings SET policy_limit_at_reopen=$2 WHERE item_id=$1', [item.id,eligible.proposedAmount]);
       }
       await client.query(`UPDATE automatic_payout_items SET status='reserved',ledger_entry_id=NULL,reviewed_at=NULL,
         reviewed_by=NULL,receipt_data=NULL,receipt_mime=NULL,note=$2,weekly_policy_version=1,funding_version=2 WHERE id=$1`, [item.id,reason]);

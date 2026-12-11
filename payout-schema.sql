@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS automatic_payout_notifications (
  UNIQUE(item_id,kind)
 );
 
+ALTER TABLE payout_transfer_reopenings ADD COLUMN IF NOT EXISTS policy_limit_at_reopen NUMERIC(12,3);
+
 -- Every ledger writer takes the same captain lock. Protect reservations even in
 -- legacy/manual/WhatsApp debit paths, not just the new HTTP endpoints.
 CREATE OR REPLACE FUNCTION protect_automatic_payout_balance() RETURNS trigger LANGUAGE plpgsql AS $$
