@@ -1,3 +1,4 @@
+import rechargeCodeTools from "./recharge-code.cjs";
 import pg from "pg";
 import bcrypt from "bcryptjs";
 import { normalizeWhatsappEventTimestamp } from "./whatsapp-timestamp.js";
@@ -2551,6 +2552,9 @@ export async function cancelRechargeCode({id, userId}) {
 }
 
 export async function redeemRechargeCode({captainId, code}) {
+  let normalizedCode;
+  try { normalizedCode=rechargeCodeTools.normalizeRechargeCode(code); }
+  catch { throw Object.assign(new Error("invalid_recharge_code"),{statusCode:400}); }
   const client = await db.connect();
   try {
     await client.query("BEGIN");
@@ -2562,9 +2566,11 @@ export async function redeemRechargeCode({captainId, code}) {
       SELECT * FROM recharge_codes
       WHERE code=$1
       FOR UPDATE
-    `, [String(code || "").trim().toUpperCase()]);
+    `, [normalizedCode]);
     if (!rc.rowCount) throw Object.assign(new Error("invalid_recharge_code"), {statusCode:404});
     const codeRow = rc.rows[0];
+    if (codeRow.status === "used") throw Object.assign(new Error("recharge_code_used"), {statusCode:409});
+    if (codeRow.status === "cancelled") throw Object.assign(new Error("recharge_code_cancelled"), {statusCode:409});
     if (codeRow.status !== "active") throw Object.assign(new Error("recharge_code_not_active"), {statusCode:409});
     if (codeRow.assigned_captain_id && String(codeRow.assigned_captain_id) !== String(captainId)) {
       throw Object.assign(new Error("recharge_code_for_other_captain"), {statusCode:403});

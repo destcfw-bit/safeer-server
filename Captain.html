@@ -1401,7 +1401,7 @@ body{background-color:var(--bg)}
             <div class="panel">
               <div class="panel-head"><div><h3>تعبئة كود الشحن</h3><p>أدخل الكود الذي استلمته من المحاسب</p></div></div>
               <div class="lx-code-art"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 20V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg><span>الكود مخصص لحسابك ويُستخدم مرة واحدة فقط، ويُضاف الرصيد فورًا.</span></div>
-              <form id="codeForm" class="code-box"><input id="rechargeCode" class="input" placeholder="ABSH-XXXX-XXXX" autocomplete="off" required><button class="btn btn-primary" type="submit">شحن الآن</button></form>
+              <form id="codeForm" class="code-box"><input id="rechargeCode" class="input" dir="ltr" style="text-align:center;unicode-bidi:isolate" placeholder="SF-XXXXXXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="كود الشحن" required><button class="btn btn-primary" type="submit">شحن الآن</button></form>
             </div>
 
             <div class="panel">
@@ -1758,6 +1758,7 @@ document.addEventListener('DOMContentLoaded',function(){
 })();
 </script>
 
+<script src="/recharge-code.js?v=20261211.1"></script>
 <script type="text/plain" id="captainAppCode">
   const STORAGE_KEY='abshir_captain_token';
   const SOUND_KEY='abshir_captain_sound';
@@ -1862,6 +1863,9 @@ document.addEventListener('DOMContentLoaded',function(){
     $('loginForm')?.addEventListener('submit',login);
     $('transferForm')?.addEventListener('submit',submitTransfer);
     $('codeForm')?.addEventListener('submit',redeemCode);
+    $('rechargeCode')?.addEventListener('input',()=>{
+      try{if(window.RechargeCode)$('rechargeCode').value=window.RechargeCode.normalizeRechargeCode($('rechargeCode').value)}catch{}
+    });
     $('passwordForm')?.addEventListener('submit',changePassword);
     $('transferImage')?.addEventListener('change',readImage);
     document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>switchCaptainView(button.dataset.view)));
@@ -2453,17 +2457,22 @@ document.addEventListener('DOMContentLoaded',function(){
 
   async function redeemCode(e){
     e.preventDefault();
-    const btn=e.submitter;
+    const form=e.currentTarget||e.target;
+    const btn=e.submitter||form.querySelector('button[type="submit"]');
+    if(btn.disabled)return;
     btn.disabled=true;
     showLoading('جاري التحقق من كود الشحن...');
     try{
-      const res=await api('redeemRechargeCode',token,$('rechargeCode').value);
+      const input=$('rechargeCode');
+      const code=window.RechargeCode?window.RechargeCode.normalizeRechargeCode(input.value):input.value.trim();
+      input.value=code;
+      const res=await api('redeemRechargeCode',token,code);
       if(!res.ok)throw new Error(res.message);
       toast(res.message,'success');
-      e.target.reset();
+      form.reset();
       await loadData(true);
     }catch(err){
-      toast(err.message,'error');
+      toast(window.RechargeCode?window.RechargeCode.errorMessage(err.message):'تعذر شحن الرصيد. تحقق من الكود أو تواصل مع المحاسب.','error');
     }finally{
       hideLoading();
       btn.disabled=false;
