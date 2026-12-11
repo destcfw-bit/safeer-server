@@ -147,6 +147,8 @@ export async function initDb() {
        SET reversed_at = reversal.created_at
       FROM ledger_entries reversal
      WHERE reversal.reversed_entry_id = original.id
+       -- Payout reversals are reconciled through their linked credit. Their debit is immutable.
+       AND original.reference_type IS DISTINCT FROM 'automatic_payout'
        AND original.reversed_at IS NULL;
 
 
