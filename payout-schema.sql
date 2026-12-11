@@ -88,3 +88,32 @@ ALTER TABLE automatic_payout_items DROP CONSTRAINT IF EXISTS automatic_payout_it
 ALTER TABLE automatic_payout_items DROP CONSTRAINT IF EXISTS automatic_payout_class_amount_check;
 ALTER TABLE automatic_payout_items ADD CONSTRAINT automatic_payout_class_amount_check
  CHECK(amount>0 AND (classification='PRODUCER' OR amount>=5));
+
+ALTER TABLE automatic_payout_items ADD COLUMN IF NOT EXISTS weekly_policy_version INTEGER NOT NULL DEFAULT 0;
+-- Defence against stale application writers: only this closed week's work can pay.
+CREATE OR REPLACE FUNCTION protect_weekly_payout_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE item RECORD; work NUMERIC; maximum NUMERIC;
+BEGIN
+ IF NEW.entry_type<>'WITHDRAWAL' OR NEW.reference_type IS DISTINCT FROM 'automatic_payout' THEN RETURN NEW; END IF;
+ SELECT i.*,p.start_at,p.cutoff_at INTO item FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key)
+ WHERE i.id::text=NEW.reference_id AND i.captain_id=NEW.captain_id;
+ IF NOT FOUND OR item.weekly_policy_version<1 OR item.funding_version<2 OR NEW.amount<>-item.amount
+  OR NEW.created_at<item.cutoff_at OR NEW.created_at>=item.cutoff_at+INTERVAL '7 days' THEN
+  RAISE EXCEPTION 'payout_weekly_period_invalid';
+ END IF;
+ WITH RECURSIVE roots AS (
+  SELECT l.id,l.captain_id,l.entry_type kind,l.reference_type ref,l.created_at at,l.amount original_amount,l.metadata meta,ARRAY[l.id]::bigint[] path
+  FROM ledger_entries l WHERE l.captain_id=NEW.captain_id AND l.reversed_entry_id IS NULL
+  UNION ALL
+  SELECT l.id,l.captain_id,r.kind,r.ref,r.at,r.original_amount,r.meta,r.path||l.id
+  FROM ledger_entries l JOIN roots r ON l.reversed_entry_id=r.id AND l.captain_id=r.captain_id WHERE NOT(l.id=ANY(r.path))
+ ) SELECT COALESCE(SUM(l.amount),0) INTO work FROM ledger_entries l JOIN roots r ON r.id=l.id
+ WHERE l.captain_id=NEW.captain_id AND r.at>=item.start_at AND r.at<item.cutoff_at
+ AND r.kind NOT IN ('RECHARGE','WITHDRAWAL','FRIDAY_SETTLEMENT') AND COALESCE(r.ref,'') NOT IN ('recharge_code','automatic_payout','friday_payment')
+ AND ((r.kind IN ('PRODUCTION','CONSUMPTION') AND r.meta->>'type' IN ('PASSENGER','ORDER')) OR r.kind='WEEKLY_DEDUCTION' OR r.original_amount<0);
+ maximum:=CASE WHEN item.classification='PRODUCER' THEN GREATEST(0,work-1) ELSE FLOOR(GREATEST(0,work)*700)/1000 END;
+ IF -NEW.amount>maximum THEN RAISE EXCEPTION 'payout_weekly_work_protected'; END IF;
+ RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS weekly_payout_source_guard ON ledger_entries;
+CREATE TRIGGER weekly_payout_source_guard BEFORE INSERT ON ledger_entries FOR EACH ROW EXECUTE FUNCTION protect_weekly_payout_source();

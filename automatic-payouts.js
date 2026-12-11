@@ -29,13 +29,13 @@ export function calculatePayout(row,policy={}){
   if(!Number.isSafeInteger(production)||production<0||!Number.isSafeInteger(consumption)||consumption<0)throw new Error("invalid_activity");
   const classification=production>0?(consumption>0?"MIXED":"PRODUCER"):(consumption>0?"CONSUMER":"NO_ACTIVITY");
   const total=toMills(row.current_balance),cutoff=toMills(row.cutoff_balance),recharge=Math.max(0,toMills(row.recharge_balance??0)),cutoffRecharge=Math.max(0,toMills(row.cutoff_recharge_balance??row.recharge_balance??0));
-  const eligible=Math.max(0,Math.min(total-recharge,cutoff-cutoffRecharge));
+  const eligible=Math.max(0,Math.min(total-recharge,cutoff-cutoffRecharge,toMills(row.weekly_work_balance??0)));
   const reserve=classification==="PRODUCER"?Math.min(reserveMills,eligible):classification==="MIXED"?Number((BigInt(eligible)*BigInt(bps)+9999n)/10000n):eligible;
   const potential=eligible-reserve;
   const blocked=Number(row.funding_unresolved_count||0)>0?"funding_needs_review":row.status!=="active"?"inactive":row.legacy_pending===true?"legacy_pending":row.accumulate===true?"accumulate":classification==="CONSUMER"||classification==="NO_ACTIVITY"?"not_eligible":potential<(classification==="PRODUCER"?producerMinimum:minimum)?"below_minimum":null;
   const due=blocked?0:potential;
   const money=v=>(v/1000).toFixed(3);
-  return {captainId:String(row.id),name:row.name,phone:row.phone,payoutIdentifier:row.payout_identifier||"",classification,productionCount:production,consumptionCount:consumption,currentBalance:money(total),cutoffBalance:money(cutoff),protectedRechargeBalance:money(recharge),eligibleBalance:money(eligible),fundingVersion:PAYOUT_FUNDING_VERSION,policyReserve:money(reserve),proposedAmount:money(due),proposedAvailableBalance:money(total-due),blocked,requiresPayoutDetails:!String(row.payout_identifier||"").trim()};
+  return {captainId:String(row.id),name:row.name,phone:row.phone,payoutIdentifier:row.payout_identifier||"",classification,productionCount:production,consumptionCount:consumption,currentBalance:money(total),cutoffBalance:money(cutoff),protectedRechargeBalance:money(recharge),weeklyWorkBalance:money(toMills(row.weekly_work_balance??0)),eligibleBalance:money(eligible),fundingVersion:PAYOUT_FUNDING_VERSION,policyReserve:money(reserve),proposedAmount:money(due),proposedAvailableBalance:money(total-due),blocked,requiresPayoutDetails:!String(row.payout_identifier||"").trim()};
 }
 
 export async function previewAutomaticPayouts(db,now=new Date(),policy={}){

@@ -1,3 +1,4 @@
+import {weeklyPayoutHealth} from './weekly-payout-policy.js';
 import {registerCaptainStatement} from "./captain-statement.js";
 import {weeklyFloorHealth} from "./weekly-floors.js";
 import {SILENT_CHAT_POLICY_VERSION} from "./chat-moderation.js";
@@ -249,6 +250,7 @@ app.get("/health", async (request, reply) => {
     automaticPayoutList:await payoutListHealth(db),
     payoutFunding:await payoutFundingHealth(db),
     producerPayoutPolicy:await producerMinimumHealth(db),
+    weeklyPayoutPolicy:await weeklyPayoutHealth(db),
     ok:true,ready:systemReady,coreReady:systemReady,redisReady,workerStarted,
     postgres,redis:redisOk,stage:startupStage,time:new Date().toISOString(),startupStartedAt,
     startupError:startupError?String(startupError).slice(0,1000):null,errors

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {ran
 import {calculatePayout,previewAutomaticPayouts} from '../automatic-payouts.js';
 import {payoutFundingRows} from '../payout-funding.js';
 import {initAutomaticPayouts,reconcileRechargeReservations,reserveAutomaticPayouts,reviewAutomaticPayout,payoutBalances,listAutomaticPayouts,payoutFundingHealth} from '../payout-service.js';
-const basic={id:1,status:'active',production_count:1,consumption_count:1,current_balance:'25.000',cutoff_balance:'25.000',recharge_balance:'10.000',cutoff_recharge_balance:'10.000'};
+const basic={weekly_work_balance:"100000",id:1,status:'active',production_count:1,consumption_count:1,current_balance:'25.000',cutoff_balance:'25.000',recharge_balance:'10.000',cutoff_recharge_balance:'10.000'};
 test('mixed pays 70% of net work, never 70% of recharge',()=>{const r=calculatePayout(basic);assert.equal(r.proposedAmount,'10.500');assert.equal(r.eligibleBalance,'15.000');assert.equal(r.protectedRechargeBalance,'10.000');assert.equal(r.policyReserve,'4.500')});
 test('capital cannot create minimum eligibility and later recharge cannot increase payout',()=>{
  assert.equal(calculatePayout({...basic,current_balance:'100',cutoff_balance:'100',recharge_balance:'99',cutoff_recharge_balance:'99'}).proposedAmount,'0.000');

@@ -1,3 +1,4 @@
+import {reconcileWeeklyPayouts} from './weekly-payout-policy.js';
 import {runWeeklyFloorScheduler,weeklyFloorReport} from './weekly-floors.js';
 import fs from 'node:fs/promises';
 import {backfillSmallProducerPayouts,reconcileRechargeReservations,payoutBalances,listAutomaticPayouts,reviewAutomaticPayout,setPayoutPreference,runPayoutScheduler} from './payout-service.js';
@@ -69,6 +70,7 @@ export async function runPayoutTick(db,now=new Date(),{policy={},ready=async()=>
  const floors=await runWeeklyFloorScheduler(db,now,policy);
  let payouts=null;
  if(await ready()){payouts=await runPayoutScheduler(db,now,policy);await deliverPayoutNotifications(db)}
+ await reconcileWeeklyPayouts(db,now,policy);
  await backfillSmallProducerPayouts(db,now,policy);
  return {floors,payouts};
 }
