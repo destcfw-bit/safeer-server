@@ -1,3 +1,4 @@
+import {reconcileWeeklyPayouts} from './weekly-payout-policy.js';
 import {payoutFundingRows,payoutFundingBlock,PAYOUT_FUNDING_VERSION} from './payout-funding.js';
 import {applyWeeklyFloorPeriod,weeklyFloorWindowForPeriod} from './weekly-floors.js';
 import fs from 'node:fs/promises';
@@ -16,6 +17,7 @@ export async function initAutomaticPayouts(db){
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
  await reconcileRechargeReservations(db);
+ await reconcileWeeklyPayouts(db);
  await backfillSmallProducerPayouts(db);
 }
 
@@ -103,10 +105,10 @@ export async function backfillSmallProducerPayouts(db,now=new Date(),policy={}){
    if(mills(r.proposedAmount)<=0)continue;
    let itemId;
    if(old){
-    await c.query("UPDATE automatic_payout_items SET status='reserved',amount=$2,reserve_amount=$3,funding_version=2,note=concat_ws(E'\n',NULLIF(note,''),'منتج: إتاحة ما يزيد عن دينار بعد استبعاد الشحن') WHERE id=$1",[old.id,r.proposedAmount,r.policyReserve]);itemId=old.id;restored++;
+    await c.query("UPDATE automatic_payout_items SET status='reserved',amount=$2,reserve_amount=$3,funding_version=2,weekly_policy_version=1,note=concat_ws(E'\n',NULLIF(note,''),'منتج: إتاحة ما يزيد عن دينار بعد استبعاد الشحن') WHERE id=$1",[old.id,r.proposedAmount,r.policyReserve]);itemId=old.id;restored++;
    }else{
-    const inserted=await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,note)
-     VALUES($1,$2,$6,$3,$4,$5,2,'استكمال الحجز: تجاوز سجل قديم بقيمة صفر مع استبعاد الشحن') ON CONFLICT(period_key,captain_id) DO NOTHING RETURNING id`,[window.periodKey,row.id,r.proposedAmount,r.policyReserve,r.payoutIdentifier,r.classification]);
+    const inserted=await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version,note)
+     VALUES($1,$2,$6,$3,$4,$5,2,1,'استكمال الحجز: تجاوز سجل قديم بقيمة صفر مع استبعاد الشحن') ON CONFLICT(period_key,captain_id) DO NOTHING RETURNING id`,[window.periodKey,row.id,r.proposedAmount,r.policyReserve,r.payoutIdentifier,r.classification]);
     if(!inserted.rowCount)continue;itemId=inserted.rows[0].id;added++;
    }
    await c.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('payout.producer_minimum','automatic_payout',$1,$2::jsonb)",[String(itemId),JSON.stringify({periodKey:window.periodKey,captainId:String(row.id),amount:r.proposedAmount,restored:!!old,retained:r.policyReserve,rechargeExcluded:true})]);
@@ -171,8 +173,8 @@ export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
    const r=calculatePayout({...row,current_balance:money(mills(row.current_balance)-floor-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-floor-mills(row.reserved))},policy);
    snapshots.push({...r,floorCharged:money(floor),previousReserved:row.reserved});
    if(mills(r.proposedAmount)>0){
-    const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version)
-     VALUES($1,$2,$3,$4,$5,$6,2) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
+    const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version)
+     VALUES($1,$2,$3,$4,$5,$6,2,1) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
     await c.query("INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,'reserved',$3)",
      [row.id,item.id,`تم حجز ${r.proposedAmount} د.أ للتحويل الخميس الساعة 9:00 مساءً بتوقيت الأردن. المتاح للاستهلاك ${money(mills(row.current_balance)-floor-mills(row.reserved)-mills(r.proposedAmount))} د.أ.`]);
    }
@@ -197,7 +199,7 @@ export function validateReceipt(value){
 
 export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note='',expectedAmount}={},now=new Date()){
  if(!['transferred','cancelled','kept'].includes(action))throw fail('invalid_action',400);
- if(action==='transferred')await reconcileRechargeReservations(db);
+ if(action==='transferred'){await reconcileRechargeReservations(db);await reconcileWeeklyPayouts(db,now);}
  const image=validateReceipt(receipt),c=await db.connect();
  try{
   await c.query('BEGIN');
@@ -209,11 +211,15 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){
+   if(payoutWindow(item.cutoff_at).periodKey!==payoutWindow(now).periodKey)throw fail('هذا الحجز من أسبوع سابق؛ مستحقات الدفع للأسبوع المنتهي فقط');
+   if(item.weekly_policy_version<1)throw fail('الحجز بانتظار تصحيح صافي الأسبوع؛ حدّث القائمة');
    if(item.funding_version<2)throw fail('الحجز بانتظار تصحيح مصدر الرصيد؛ حدّث القائمة');
    if(expectedAmount!==undefined&&mills(expectedAmount)!==mills(item.amount))throw fail('تغيّر مبلغ المستحق بعد استبعاد الشحن؛ حدّث القائمة قبل تأكيد التحويل');
    const f=(await payoutFundingRows(c,[item.captain_id],item.cutoff_at)).get(String(item.captain_id));
    const other=mills((await c.query("SELECT COALESCE(SUM(amount),0)::text held FROM automatic_payout_items WHERE captain_id=$1 AND status='reserved' AND id<>$2",[item.captain_id,item.id])).rows[0].held);
-   if(!f||f.funding_unresolved_count||mills(f.current_balance)-mills(f.recharge_balance)-other<mills(item.amount))throw fail('رصيد الشحن محمي؛ صافي رصيد العمل الحالي لا يكفي لاعتماد هذا التحويل');
+   if(!f||f.funding_unresolved_count)throw fail('مصدر الرصيد يحتاج مراجعة قبل التحويل');
+   const weekly=calculatePayout({...f,id:item.captain_id,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,current_balance:f.weekly_work_balance,cutoff_balance:f.weekly_work_balance,recharge_balance:'0',cutoff_recharge_balance:'0'});
+   if(!f||f.funding_unresolved_count||mills(weekly.proposedAmount)<mills(item.amount)||mills(f.current_balance)-mills(f.recharge_balance)-other<mills(item.amount))throw fail('رصيد الشحن محمي؛ صافي رصيد العمل الحالي لا يكفي لاعتماد هذا التحويل');
   }
   const balances=await payoutBalances(c,item.captain_id);
   if(action==='transferred'&&mills(balances.total)<mills(balances.reserved))throw fail('reserved_balance_mismatch');
@@ -243,13 +249,14 @@ export async function setPayoutPreference(db,id,mode){
 export async function listAutomaticPayouts(db,{captainId=null,now=new Date()}={}){
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
  i.receipt_data IS NOT NULL has_receipt,p.visible_at FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id
- WHERE (i.status<>'reserved' OR i.funding_version>=2) AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
- ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now])).rows;
- return {ok:true,rows};
+ WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
+ ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey])).rows;
+ return {ok:true,window:payoutWindow(now),rows};
 }
 
 // Recovery walks forward from activation, never back-charging old weeks.
 export async function runPayoutScheduler(db,now=new Date(),policy={}){
+ await reconcileWeeklyPayouts(db,now,policy);
  const activated=(await db.query('SELECT enabled_at FROM automatic_payout_control WHERE id=1')).rows[0]?.enabled_at;
  if(!activated)return;
  const latest=(await db.query('SELECT MAX(cutoff_at) at FROM automatic_payout_periods')).rows[0].at;

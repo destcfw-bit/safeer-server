@@ -32,7 +32,8 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. المختلط يحتفظ بـ30% والحد الأدنى لتحويله 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي رصيد العمل فقط.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. المختلط يحتفظ بـ30% والحد الأدنى لتحويله 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي شغل الأسبوع المنتهي فقط؛ أرصدة الأسابيع السابقة خارج التحويل ومحفوظة في الحساب.'),status,cards);
+ const periodLabel=el('p');panel.append(periodLabel);
  let currentRows=[],busy=false,lastToken='',dashboard;
  const search=el('input');search.type='search';search.id='payoutSearch';search.placeholder='ابحث بالاسم أو الرقم أو الكليك';search.setAttribute('aria-label','بحث في المستحقات');search.style.cssText='flex:1;min-width:180px;max-width:100%';
  const searchSummary=el('p'),searchEmpty=el('p','لا توجد مستحقات مطابقة للبحث.');searchSummary.setAttribute('role','status');searchEmpty.hidden=true;
@@ -102,14 +103,14 @@
  if(captainPage){document.querySelector('[data-view-panel="home"]')?.append(panel)}else{
   document.getElementById('view-settlements')?.prepend(panel);
   document.querySelector('[data-view="settlements"]')?.replaceChildren(el('span','💸'),' دفع المستحقات');
-  // Keep prior pending settlements and the full archive accessible for reconciliation.
-  for(const id of ['pendingSettlements','noTransferSettlements']){const old=document.getElementById(id)?.closest('.panel');if(old){const details=el('details');details.append(el('summary','مستحقات سابقة'));old.before(details);details.append(old)}}
+  // Keep history accessible in the archive; old pending lists are not payable this week.
+  for(const id of ['pendingSettlements','noTransferSettlements']){const old=document.getElementById(id)?.closest('.panel');if(old){const details=el('details');details.hidden=true;details.append(el('summary','مستحقات سابقة'));old.before(details);details.append(old)}}
   dashboard=el('div',null,'payout-cards');dashboard.id='actualPayoutDashboard';document.getElementById('view-dashboard')?.prepend(dashboard);
  }
  async function refresh(){
   if(busy||!token())return;busy=true;
   try{
-   const data=await api(captainPage?'/api/captain/automatic-payouts':'/api/automatic-payouts');currentRows=data.rows;renderRows();
+   const data=await api(captainPage?'/api/captain/automatic-payouts':'/api/automatic-payouts');currentRows=data.rows;const formatDate=value=>new Intl.DateTimeFormat('ar-JO',{timeZone:'Asia/Amman',dateStyle:'short',timeStyle:'short'}).format(new Date(value));periodLabel.textContent=data.window?'شغل الأسبوع المنتهي: '+formatDate(data.window.startAt)+' إلى '+formatDate(data.window.cutoffAt):'';renderRows();
    if(captainPage){renderCards(cards,data);mode.value=data.mode;message(data.notifications?.[0]?.body||'الرصيد والمستحقات محدثة')}
    else{const summary=await api('/api/automatic-payouts/dashboard');renderCards(cards,summary);renderCards(dashboard,summary,true);const fees=await api('/api/automatic-payouts/floors');floorStatus.textContent=fees.run?'أرضية الأربعاء 12 الظهر — أسبوع '+fees.run.period_key+' | تم الخصم: '+fees.run.applied_count+' | موجودة سابقًا: '+fees.run.existing_count+' | تحتاج مراجعة: '+(Number(fees.run.pending_count)+Number(fees.run.conflict_count)):'أرضية الأربعاء 12 الظهر: لم تكتمل المعالجة بعد.';message('عدد الحوالات المحجوزة: '+currentRows.filter(r=>r.status==='reserved').length)}
   }catch(e){message(e.message)}finally{busy=false}

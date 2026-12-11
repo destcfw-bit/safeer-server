@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {randomUUID} from 'node:crypto';import pg from 'pg';
 import {calculatePayout} from '../automatic-payouts.js';import {initAutomaticPayouts,backfillSmallProducerPayouts,producerMinimumHealth,payoutBalances,reviewAutomaticPayout,reserveAutomaticPayouts} from '../payout-service.js';
-const base={id:1,status:'active',production_count:1,consumption_count:0,current_balance:'2',cutoff_balance:'2'};
+const base={weekly_work_balance:"100000",id:1,status:'active',production_count:1,consumption_count:0,current_balance:'2',cutoff_balance:'2'};
 for(const [net,due] of [['1','0.000'],['1.001','0.001'],['2','1.000'],['5.999','4.999']])test('producer eligible net '+net+' pays '+due,()=>{assert.equal(calculatePayout({...base,current_balance:net,cutoff_balance:net}).proposedAmount,due)});
 test('mixed minimum and recharge exclusion are preserved',()=>{
  assert.equal(calculatePayout({...base,consumption_count:1,current_balance:'6',cutoff_balance:'6'}).proposedAmount,'0.000');

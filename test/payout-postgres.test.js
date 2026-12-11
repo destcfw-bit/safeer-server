@@ -27,7 +27,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  async function entry(id,amount,type='RECHARGE',date=at,metadata={},reference=null){return (await db.query('INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata,reference_type) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[id,amount,type,amount>=0?'credit':'debit',date,metadata,reference])).rows[0].id}
  async function captain(name,balance,production=1,consumption=0,status='active'){
   const id=(await db.query("INSERT INTO captains(name,phone,status,payout_identifier) VALUES($1,$2,$3,'test-cliq') RETURNING id",[name,'079'+String(++phone).padStart(7,'0'),status])).rows[0].id;cap[name]=id;
-  const earnedOpening=balance-production+consumption;await entry(id,earnedOpening,earnedOpening>=0?'PRODUCTION':'CONSUMPTION','2026-11-30T08:00:00Z',{type:'ORDER'});if(production)await entry(id,production,'PRODUCTION',at,{type:'ORDER'});if(consumption)await entry(id,-consumption,'CONSUMPTION',at,{type:'PASSENGER'});return id;
+  const earnedOpening=balance-production+consumption;await entry(id,earnedOpening,earnedOpening>=0?'PRODUCTION':'CONSUMPTION',production>0?'2026-12-08T08:00:00Z':'2026-11-30T08:00:00Z',{type:'ORDER'});if(production)await entry(id,production,'PRODUCTION',at,{type:'ORDER'});if(consumption)await entry(id,-consumption,'CONSUMPTION',at,{type:'PASSENGER'});return id;
  }
  await captain('race',10);await captain('producer',10);await captain('mixed',10,1,1);await captain('consumer',10,0,1);await captain('inactive',10,0,0);await captain('negative',-2);await captain('frozen',10,1,0,'frozen');await captain('disabled',10,1,0,'disabled');
  await captain('accumulate',10);await setPayoutPreference(db,cap.accumulate,'accumulate');
