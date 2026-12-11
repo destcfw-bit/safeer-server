@@ -8,6 +8,7 @@ import {PAYOUT_LIST_DELAY_MINUTES,PAYOUT_LIST_SCHEDULE,calculatePayout,payoutWin
 const fail=(message,statusCode=409)=>Object.assign(Error(message),{statusCode});
 const money=n=>(n/1000).toFixed(3);
 const mills=n=>Math.round(Number(n)*1000);
+let december10Recovery = 'pending';
 export async function initAutomaticPayouts(db){
  const c=await db.connect();
  try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-payout-migration-v1'))");
@@ -22,8 +23,13 @@ export async function initAutomaticPayouts(db){
  await backfillSmallProducerPayouts(db);
  try {
   const restored = await restoreDecember10Payouts(db);
+  december10Recovery = restored ? 'applied' : 'already_checked';
   if (restored) console.info('December 10 payout correction:', restored);
  } catch (error) {
+  december10Recovery = error.message.includes('صافي الأسبوع') ? 'weekly_limit'
+    : error.message.includes('الدفعة المعتمدة') ? 'batch_changed'
+    : error.message.includes('القيد الأصلي') ? 'ledger_mismatch'
+    : error.code || 'unavailable';
   console.error('December 10 payout correction rolled back:', error.message);
  }
 }
@@ -33,7 +39,7 @@ export async function payoutListHealth(db,now=new Date()){
  try{
   const row=(await db.query('SELECT visible_at FROM automatic_payout_periods WHERE period_key=$1',[window.periodKey])).rows[0];
   const visibleAt=row?new Date(row.visible_at).toISOString():window.listVisibleAt;
-  return {schedule,periodKey:window.periodKey,reservationStatus:row?'reserved':'pending',visibleAt,listOpen:!!row&&new Date(now)>=new Date(visibleAt)};
+  return {schedule,december10Recovery,periodKey:window.periodKey,reservationStatus:row?'reserved':'pending',visibleAt,listOpen:!!row&&new Date(now)>=new Date(visibleAt)};
  }catch{return {schedule,periodKey:window.periodKey,reservationStatus:'initializing',visibleAt:window.listVisibleAt,listOpen:false}}
 }
 
