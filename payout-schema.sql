@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS automatic_payout_items (
  UNIQUE(period_key,captain_id)
 );
 CREATE INDEX IF NOT EXISTS automatic_payout_reserved ON automatic_payout_items(captain_id) WHERE status='reserved';
+CREATE TABLE IF NOT EXISTS payout_transfer_reopenings (
+ item_id BIGINT PRIMARY KEY REFERENCES automatic_payout_items(id),
+ original_debit_id BIGINT NOT NULL UNIQUE REFERENCES ledger_entries(id),
+ reversal_id BIGINT UNIQUE REFERENCES ledger_entries(id),
+ repayment_reference TEXT NOT NULL UNIQUE,
+ original_reviewed_at TIMESTAMPTZ, original_reviewed_by BIGINT REFERENCES users(id),
+ original_note TEXT, receipt_mime TEXT, receipt_data BYTEA,
+ corrected_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS automatic_payout_notifications (
  id BIGSERIAL PRIMARY KEY, captain_id BIGINT NOT NULL REFERENCES captains(id),
  item_id BIGINT NOT NULL REFERENCES automatic_payout_items(id), kind TEXT NOT NULL,
@@ -49,6 +58,15 @@ BEGIN
  END IF;
  IF TG_OP='INSERT' AND NEW.reversed_entry_id IS NOT NULL AND EXISTS(
    SELECT 1 FROM ledger_entries WHERE id=NEW.reversed_entry_id AND reference_type='automatic_payout'
+ ) AND NOT EXISTS (
+   SELECT 1 FROM payout_transfer_reopenings r
+   JOIN automatic_payout_items i ON i.id=r.item_id AND i.ledger_entry_id=r.original_debit_id
+   JOIN ledger_entries original ON original.id=r.original_debit_id
+   WHERE r.original_debit_id=NEW.reversed_entry_id AND r.reversal_id IS NULL
+    AND i.period_key=DATE '2026-12-10' AND i.status='transferred'
+    AND i.captain_id=cap AND original.captain_id=cap AND NEW.amount=i.amount
+    AND original.amount=-NEW.amount AND NEW.direction='credit' AND NEW.entry_type='REVERSAL'
+    AND NEW.reference_type='automatic_payout' AND NEW.reference_id='void:'||original.id::text
  ) THEN RAISE EXCEPTION 'automatic_payout_requires_reconciliation'; END IF;
  delta := CASE WHEN TG_OP='INSERT' THEN NEW.amount WHEN TG_OP='DELETE' THEN -OLD.amount ELSE NEW.amount-OLD.amount END;
  IF delta<0 THEN
@@ -96,7 +114,8 @@ DECLARE item RECORD; work NUMERIC; maximum NUMERIC;
 BEGIN
  IF NEW.entry_type<>'WITHDRAWAL' OR NEW.reference_type IS DISTINCT FROM 'automatic_payout' THEN RETURN NEW; END IF;
  SELECT i.*,p.start_at,p.cutoff_at INTO item FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key)
- WHERE i.id::text=NEW.reference_id AND i.captain_id=NEW.captain_id;
+ LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id AND r.reversal_id IS NOT NULL
+ WHERE COALESCE(r.repayment_reference,i.id::text)=NEW.reference_id AND i.captain_id=NEW.captain_id;
  IF NOT FOUND OR item.weekly_policy_version<1 OR item.funding_version<2 OR NEW.amount<>-item.amount
   OR NEW.created_at<item.cutoff_at OR NEW.created_at>=item.cutoff_at+INTERVAL '7 days' THEN
   RAISE EXCEPTION 'payout_weekly_period_invalid';

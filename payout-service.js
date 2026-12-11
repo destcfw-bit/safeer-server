@@ -1,4 +1,5 @@
 import {reconcileWeeklyPayouts} from './weekly-payout-policy.js';
+import {restoreDecember10Payouts} from './restore-december-10-payouts.js';
 import {payoutFundingRows,payoutFundingBlock,PAYOUT_FUNDING_VERSION} from './payout-funding.js';
 import {applyWeeklyFloorPeriod,weeklyFloorWindowForPeriod} from './weekly-floors.js';
 import fs from 'node:fs/promises';
@@ -19,6 +20,12 @@ export async function initAutomaticPayouts(db){
  await reconcileRechargeReservations(db);
  await reconcileWeeklyPayouts(db);
  await backfillSmallProducerPayouts(db);
+ try {
+  const restored = await restoreDecember10Payouts(db);
+  if (restored) console.info('December 10 payout correction:', restored);
+ } catch (error) {
+  console.error('December 10 payout correction rolled back:', error.message);
+ }
 }
 
 export async function payoutListHealth(db,now=new Date()){
@@ -227,9 +234,10 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
    [id,action,new Date(now),userId||null,String(note).slice(0,500),image?.mime||null,image?.data||null]);
   if(action==='transferred'){
    await c.query("UPDATE automatic_payout_items SET payout_identifier=COALESCE(NULLIF(payout_identifier,''),(SELECT COALESCE(NULLIF(c.payout_identifier,''),w.cliq_alias,'') FROM captains c LEFT JOIN captain_withdrawal_settings w ON w.captain_id=c.id WHERE c.id=$2)) WHERE id=$1",[id,item.captain_id]);
+   const correction=(await c.query('SELECT repayment_reference FROM payout_transfer_reopenings WHERE item_id=$1 AND reversal_id IS NOT NULL',[id])).rows[0];
    const entry=(await c.query(`INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,reference_type,reference_id,description,metadata,created_by_user_id,created_at)
     VALUES($1,-$2::numeric,'WITHDRAWAL','debit','automatic_payout',$3,'تحويل المستحقات الأسبوعية',$4::jsonb,$5,$6) RETURNING id`,
-    [item.captain_id,item.amount,String(id),JSON.stringify({type:'AUTOMATIC_PAYOUT',periodKey:String(item.period_key).slice(0,10),classification:item.classification}),userId||null,new Date(now)])).rows[0];
+    [item.captain_id,item.amount,correction?.repayment_reference||String(id),JSON.stringify({type:'AUTOMATIC_PAYOUT',periodKey:String(item.period_key).slice(0,10),classification:item.classification}),userId||null,new Date(now)])).rows[0];
    await c.query('UPDATE automatic_payout_items SET ledger_entry_id=$2 WHERE id=$1',[id,entry.id]);
   }
   await c.query('INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES($1,$2,\'automatic_payout\',$3,$4::jsonb)',[userId||null,'payout.'+action,String(id),JSON.stringify({amount:item.amount,captainId:item.captain_id})]);
