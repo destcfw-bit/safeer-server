@@ -102,7 +102,7 @@
     let image=null;const upload=el('input');upload.type='file';upload.accept='image/png,image/jpeg,image/webp';upload.setAttribute('aria-label','صورة التحويل (اختياري)');
     upload.onchange=async()=>{image=null;const file=upload.files[0];if(!file)return;if(file.size>5*1024*1024){message('أقصى حجم للصورة 5 ميغابايت');upload.value='';return}try{image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file)})}catch{message('تعذر قراءة الصورة')}};
     card.append(upload);const actions=el('div',null,'payout-actions');
-    for(const [action,label] of [['transferred','تم التحويل'],['cancelled','إلغاء'],['kept','إبقاء الرصيد']].filter(([action])=>action!=='transferred'||!needsReview))actions.append(button(label,async()=>{
+    for(const [action,label] of [['transferred','تم التحويل'],['cancelled','إلغاء'],['kept','إبقاء الرصيد']])actions.append(button(label,async()=>{
      if(action==='transferred'&&upload.files.length&&!image)throw Error('انتظر اكتمال تحميل الصورة');
      if(!confirm(label+' — '+r.name+' — '+cash(r.amount)+'؟'))return;
      await api('/api/automatic-payouts/'+r.id+'/review',{action,expectedAmount:r.amount,...(action==='transferred'&&image?{receipt:image}:{})});
