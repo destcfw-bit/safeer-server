@@ -25,7 +25,7 @@
  const panel=el('section',null,'panel');panel.id='weeklyPayouts';panel.dir='rtl';
  const status=el('p','جاري تحميل المستحقات...');status.setAttribute('role','status');
  const message=text=>{status.textContent=text};
- const button=(text,handler)=>{const b=el('button',text,'btn btn-soft');b.type='button';b.onclick=async()=>{b.disabled=true;try{await handler()}catch(e){message(e.message)}finally{b.disabled=false}};return b};
+ const button=(text,handler)=>{const b=el('button',text,'btn btn-soft');b.type='button';b.onclick=async()=>{b.disabled=true;try{await handler()}catch(e){const reason=e?.message||'تعذر إكمال العملية';message(reason);window.alert(reason)}finally{b.disabled=false}};return b};
  async function api(path,body,method='POST'){
   const response=await fetch(path,{method:body===undefined?'GET':method,headers:{Authorization:'Bearer '+token(),'Content-Type':'application/json'},cache:'no-store',...(body===undefined?{}:{body:JSON.stringify(body)})});
   const data=await response.json();if(!response.ok)throw Error(data.message||data.error||'تعذر إكمال العملية');return data;
