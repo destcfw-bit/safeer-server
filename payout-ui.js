@@ -67,8 +67,8 @@
   for(const r of [...pending,...past]){
    const card=el('article',null,'payout-record');card.append(el('h4',(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount)),el('small',r.period_key+' | '+labels[r.status]));
    line(card,'الاسم',r.name);line(card,'الرقم',r.phone);line(card,'الكليك',r.payout_identifier);line(card,'المبلغ',r.amount);
-   const needsReview=r.status==='reserved'&&r.policy_limit_at_reopen!=null&&Number(r.policy_limit_at_reopen)<Number(r.amount);
-   if(needsReview)card.append(el('p','مراجعة قبل الدفع — المستحق الأصلي '+cash(r.amount)+'، والمتاح حسب قاعدة الأسبوع وقت التصحيح '+cash(r.policy_limit_at_reopen)+'.'));
+   const needsReview=r.status==='reserved'&&(r.current_review_limit??r.policy_limit_at_reopen)!=null&&Number((r.current_review_limit??r.policy_limit_at_reopen))<Number(r.amount);
+   if(needsReview)card.append(el('p','مراجعة قبل الدفع — المستحق الأصلي '+cash(r.amount)+'، والمتاح حسب قاعدة الأسبوع حاليًا '+cash((r.current_review_limit??r.policy_limit_at_reopen))+'.'));
    const wholeMessage=[(labels[r.classification]||'')+' — '+(r.name||'')+' — '+cash(r.amount),r.period_key+' | '+labels[r.status],...['الاسم','الرقم','الكليك','المبلغ'].map((label,i)=>label+': '+([r.name,r.phone,r.payout_identifier,r.amount][i]||'غير مسجل'))].join('\n');
    card.append(button('نسخ الرسالة كاملة',()=>copy(wholeMessage)));
    renderedRecords.push({card,item:r});

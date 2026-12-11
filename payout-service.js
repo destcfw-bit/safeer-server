@@ -224,7 +224,10 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){
-   if(item.policy_limit_at_reopen!=null && mills(item.policy_limit_at_reopen)<mills(item.amount))throw fail('هذه الحوالة مستردة وتحتاج مراجعة مبلغها قبل الدفع');
+   if (item.policy_limit_at_reopen != null) {
+    const current = await currentReopenedLimits(c,[item],item.cutoff_at);
+    if (mills(current.get(String(item.id))) < mills(item.amount)) throw fail('المبلغ المسترد يتجاوز المتاح حسب قاعدة الأسبوع الحالية؛ راجع الحوالة قبل الدفع');
+   }
    if(payoutWindow(item.cutoff_at).periodKey!==payoutWindow(now).periodKey)throw fail('هذا الحجز من أسبوع سابق؛ مستحقات الدفع للأسبوع المنتهي فقط');
    if(item.weekly_policy_version<1)throw fail('الحجز بانتظار تصحيح صافي الأسبوع؛ حدّث القائمة');
    if(item.funding_version<2)throw fail('الحجز بانتظار تصحيح مصدر الرصيد؛ حدّث القائمة');
@@ -261,11 +264,38 @@ export async function setPayoutPreference(db,id,mode){
  await c.query('COMMIT');return {ok:true,mode};}catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
 }
 
+
+export async function currentReopenedLimits(db, items, cutoffAt) {
+  if (!items.length) return new Map();
+  const ids = items.map(item => item.captain_id);
+  const funds = await payoutFundingRows(db, ids, cutoffAt);
+  const {rows} = await db.query(`SELECT captain_id, SUM(amount) AS amount FROM automatic_payout_items
+    WHERE captain_id=ANY($1::bigint[]) AND status='reserved' GROUP BY captain_id`, [ids]);
+  const held = new Map(rows.map(row => [String(row.captain_id), mills(row.amount)]));
+  const limits = new Map();
+  for (const item of items) {
+    const key = String(item.captain_id);
+    const row = funds.get(key);
+    if (!row) { limits.set(String(item.id), '0.000'); continue }
+    const other = (held.get(key) || 0) - mills(item.amount);
+    const calculated = calculatePayout({...row, id:key, status:'active', production_count:1,
+      consumption_count:item.classification==='MIXED'?1:0,
+      current_balance:money(mills(row.current_balance)-other), cutoff_balance:money(mills(row.cutoff_balance)-other)});
+    limits.set(String(item.id), calculated.proposedAmount);
+  }
+  return limits;
+}
+
 export async function listAutomaticPayouts(db,{captainId=null,now=new Date()}={}){
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
- i.receipt_data IS NOT NULL has_receipt,p.visible_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
+ i.receipt_data IS NOT NULL has_receipt,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
  WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
  ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey])).rows;
+ const reopened=rows.filter(item=>item.status==='reserved' && item.policy_limit_at_reopen!=null);
+ if(reopened.length){
+  const limits=await currentReopenedLimits(db,reopened,reopened[0].cutoff_at);
+  for(const item of reopened)item.current_review_limit=limits.get(String(item.id));
+ }
  return {ok:true,window:payoutWindow(now),rows};
 }
 
