@@ -230,7 +230,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){
-   if (item.policy_limit_at_reopen != null) {
+   if (item.policy_limit_at_reopen != null && shareId!=null) {
     const current = await currentReopenedLimits(c,[item],item.cutoff_at);
     if (mills(current.get(String(item.id))) < mills(item.amount)) throw fail('المبلغ المسترد يتجاوز المتاح حسب قاعدة الأسبوع الحالية؛ راجع الحوالة قبل الدفع');
    }
@@ -242,7 +242,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
    const other=mills((await c.query("SELECT COALESCE(SUM(amount),0)::text held FROM automatic_payout_items WHERE captain_id=$1 AND status='reserved' AND id<>$2",[item.captain_id,item.id])).rows[0].held);
    if(!f||f.funding_unresolved_count)throw fail('مصدر الرصيد يحتاج مراجعة قبل التحويل');
    const weekly=calculatePayout({...f,id:item.captain_id,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,current_balance:f.weekly_work_balance,cutoff_balance:f.weekly_work_balance,recharge_balance:'0',cutoff_recharge_balance:'0'});
-   if(!f||f.funding_unresolved_count||mills(weekly.proposedAmount)<mills(item.amount)||mills(f.current_balance)-mills(f.recharge_balance)-other<mills(item.amount))throw fail('رصيد الشحن محمي؛ صافي رصيد العمل الحالي لا يكفي لاعتماد هذا التحويل');
+   if(!f||f.funding_unresolved_count||(shareId!=null&&mills(weekly.proposedAmount)<mills(item.amount))||mills(f.current_balance)-mills(f.recharge_balance)-other<mills(item.amount))throw fail('رصيد الشحن محمي؛ صافي رصيد العمل الحالي لا يكفي لاعتماد هذا التحويل');
   }
   const balances=await payoutBalances(c,item.captain_id);
   if(action==='transferred'&&mills(balances.total)<mills(balances.reserved))throw fail('reserved_balance_mismatch');
