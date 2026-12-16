@@ -13,7 +13,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  const schema='payout_'+randomUUID().replaceAll('-',''),admin=new pg.Client({connectionString:url});await admin.connect();await admin.query('CREATE SCHEMA '+schema);
  parsed.searchParams.set('options','-csearch_path='+schema+',public');process.env.DATABASE_URL=parsed.toString();process.env.PGSSL='disable';
  const {db,initDb,createMovement,createMovementBatch,reverseLedgerEntry,setCaptainBalanceExact}=await import('../db.js');
- const {ensureWithdrawalTables,requestCaptainWithdrawal}=await import('../withdrawal-service.js');
+ const {ensureWithdrawalTables,requestCaptainWithdrawal,setWithdrawalControl}=await import('../withdrawal-service.js');
  const {initAdminWithdrawalsSchema}=await import('../admin-withdrawals.js');
  const repo=new URL('../',import.meta.url).pathname.split('/').filter(Boolean).at(-1),safeer=repo==='safeer-server';
  const policy={floorAmount:safeer?1:.75,floorConsumersOnly:safeer};
@@ -68,10 +68,10 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  const item=async name=>(await db.query('SELECT * FROM automatic_payout_items WHERE captain_id=$1 ORDER BY id LIMIT 1',[cap[name]])).rows[0];
  await t.test('classification and each group floor are applied before reserve/minimum',async()=>{
   assert.equal(snapshot('producer').classification,'PRODUCER');assert.equal(snapshot('producer').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('producer').floorCharged,'0.000');
-  assert.equal(snapshot('mixed').classification,'MIXED');assert.equal(snapshot('mixed').proposedAmount,safeer?'6.300':'6.475');
+  assert.equal(snapshot('mixed').classification,'MIXED');assert.equal(snapshot('mixed').proposedAmount,'0.000');
   assert.equal(snapshot('consumer').classification,'CONSUMER');assert.equal(snapshot('consumer').proposedAmount,'0.000');assert.equal(snapshot('consumer').floorCharged,'0.000');
   for(const name of ['inactive','negative','frozen','disabled','accumulate','old-request','old-settlement'])assert.equal(snapshot(name).proposedAmount,'0.000',name);
-  assert.equal(snapshot('below').proposedAmount,'4.999');assert.equal(snapshot('minimum').proposedAmount,'5.000');assert.equal(snapshot('mixed-minimum').proposedAmount,'5.000');assert.equal(snapshot('rounding').proposedAmount,'7.000');
+  assert.equal(snapshot('below').proposedAmount,'4.999');assert.equal(snapshot('minimum').proposedAmount,'5.000');assert.equal(snapshot('mixed-minimum').proposedAmount,'0.000');assert.equal(snapshot('rounding').proposedAmount,'0.000');
   assert.equal(snapshot('late-income').proposedAmount,safeer?'9.000':'8.250');assert.equal(snapshot('late-spend').proposedAmount,safeer?'7.000':'6.250');
   assert.equal(snapshot('existing-floor').floorCharged,'0.000');assert.equal(snapshot('missing-cliq').requiresPayoutDetails,true);
   assert.equal((await db.query("SELECT COUNT(*)::int n FROM ledger_entries WHERE captain_id=$1 AND metadata->>'type'='WEEKLY_FLOOR'",[cap['existing-floor']])).rows[0].n,1);
@@ -125,7 +125,7 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
  });
  await t.test('preference changes affect future cycles without releasing existing holds',async()=>{
   const before=await payoutBalances(db,cap.mixed);await setPayoutPreference(db,cap.mixed,'accumulate');assert.deepEqual(await payoutBalances(db,cap.mixed),before);await assert.rejects(setPayoutPreference(db,cap.mixed,'bad'),/invalid_payout_mode/);
-  await assert.rejects(requestCaptainWithdrawal(cap.producer,5),/التحويل الأسبوعي/);
+  await setWithdrawalControl(true);await assert.rejects(requestCaptainWithdrawal(cap.producer,5,friday),/للمختلط/);
  });
  await t.test('notifications persist and deliver once even when retried',async()=>{
   await db.query("CREATE TABLE captain_notification_inbox(id BIGSERIAL PRIMARY KEY,captain_id BIGINT,kind TEXT,title TEXT,body TEXT,url TEXT)");
@@ -166,3 +166,4 @@ test('weekly payouts on isolated PostgreSQL, including concurrency and legacy wr
 
  }finally{await app?.close();await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+

@@ -3,7 +3,7 @@ import {calculatePayout} from '../automatic-payouts.js';import {payoutFundingRow
 test('weekly earned cap excludes top-ups and old work independently',()=>{
  const base={id:1,status:'active',production_count:1,current_balance:'112',cutoff_balance:'112',recharge_balance:'10',cutoff_recharge_balance:'10',weekly_work_balance:'2'};
  assert.equal(calculatePayout(base).proposedAmount,'1.000');assert.equal(calculatePayout({...base,weekly_work_balance:'0'}).proposedAmount,'0.000');
- assert.equal(calculatePayout({...base,consumption_count:1,weekly_work_balance:'15'}).proposedAmount,'10.500');
+ assert.equal(calculatePayout({...base,consumption_count:1,weekly_work_balance:'15'}).proposedAmount,'0.000');
  assert.equal(calculatePayout({...base,weekly_work_balance:undefined}).proposedAmount,'0.000');
 });
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
@@ -24,7 +24,7 @@ test('closed-week correction and payment preserve historical balances on Postgre
  });
  await t.test('concurrent correction releases old holds and reduces current holds once without ledger changes',async()=>{
   await Promise.all([reconcileWeeklyPayouts(db,now),reconcileWeeklyPayouts(db,now)]);
-  const get=async id=>(await db.query('SELECT * FROM automatic_payout_items WHERE id=$1',[id])).rows[0];assert.equal((await get(old)).status,'kept');assert.equal((await get(producer)).amount,'19.000');assert.equal((await get(mixed)).amount,'10.500');assert.equal((await get(none)).status,'cancelled');assert.equal((await get(late)).amount,'19.000');assert.equal((await get(small)).amount,'1.000');
+  const get=async id=>(await db.query('SELECT * FROM automatic_payout_items WHERE id=$1',[id])).rows[0];assert.equal((await get(old)).status,'kept');assert.equal((await get(producer)).amount,'19.000');assert.equal((await get(mixed)).status,'kept');assert.equal((await get(none)).status,'cancelled');assert.equal((await get(late)).amount,'19.000');assert.equal((await get(small)).amount,'1.000');
   assert.deepEqual((await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,ledger);assert.deepEqual((await db.query('SELECT * FROM automatic_payout_items WHERE id=ANY($1::bigint[]) ORDER BY id',[[paid,cancelled,kept]])).rows,untouched);
   const count=(await db.query("SELECT 1 FROM audit_logs WHERE action='payout.weekly_only'")).rowCount;await reconcileWeeklyPayouts(db,now);assert.equal((await db.query("SELECT 1 FROM audit_logs WHERE action='payout.weekly_only'")).rowCount,count);
   const list=await listAutomaticPayouts(db,{now});assert.ok(list.rows.filter(r=>r.status==='reserved').every(r=>r.period_key==='2026-12-10'));assert.equal((await weeklyPayoutHealth(db)).status,'completed');
@@ -43,3 +43,4 @@ test('closed-week correction and payment preserve historical balances on Postgre
  });
  }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+

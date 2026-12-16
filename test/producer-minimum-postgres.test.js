@@ -4,7 +4,7 @@ const base={weekly_work_balance:"100000",id:1,status:'active',production_count:1
 for(const [net,due] of [['1','0.000'],['1.001','0.001'],['2','1.000'],['5.999','4.999']])test('producer eligible net '+net+' pays '+due,()=>{assert.equal(calculatePayout({...base,current_balance:net,cutoff_balance:net}).proposedAmount,due)});
 test('mixed minimum and recharge exclusion are preserved',()=>{
  assert.equal(calculatePayout({...base,consumption_count:1,current_balance:'6',cutoff_balance:'6'}).proposedAmount,'0.000');
- assert.equal(calculatePayout({...base,consumption_count:1,current_balance:'7.143',cutoff_balance:'7.143'}).proposedAmount,'5.000');
+ assert.equal(calculatePayout({...base,consumption_count:1,current_balance:'7.143',cutoff_balance:'7.143'}).proposedAmount,'0.000');
  assert.equal(calculatePayout({...base,current_balance:'101',cutoff_balance:'101',recharge_balance:'100',cutoff_recharge_balance:'100'}).proposedAmount,'0.000');
 });
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
@@ -66,7 +66,7 @@ test('small-producer current-week backfill respects frozen classifications and p
   const before=(await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,legacy=(await db.query('SELECT * FROM weekly_settlement_items ORDER BY id')).rows;
   await Promise.all([backfillSmallProducerPayouts(db,now),backfillSmallProducerPayouts(db,now)]);
   const get=async name=>(await db.query("SELECT * FROM automatic_payout_items WHERE captain_id=$1 AND period_key='2026-12-10'",[cap[name]])).rows[0];
-  assert.equal((await get('zero-legacy')).amount,'359.750');assert.equal((await get('zero-mixed')).amount,'14.000');assert.equal((await get('zero-mixed')).classification,'MIXED');
+  assert.equal((await get('zero-legacy')).amount,'359.750');assert.equal(await get('zero-mixed'),undefined);
   for(const name of ['positive-legacy','zero-accumulate','zero-recharge'])assert.equal(await get(name),undefined,name);
   assert.equal((await get('zero-kept')).status,'kept');
   assert.deepEqual((await db.query('SELECT * FROM ledger_entries ORDER BY id')).rows,before);
@@ -79,3 +79,4 @@ test('small-producer current-week backfill respects frozen classifications and p
  });
  }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+

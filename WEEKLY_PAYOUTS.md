@@ -35,3 +35,10 @@ Startup/minute reconciliation reduces or cancels old pending reservations once, 
 Producer minimum v3: producer-only captains retain 1.000 JOD of eligible net work and may transfer any positive excess, starting at one fils. Mixed captains still retain 30% and require at least 5.000 JOD for transfer. Recharge exclusion remains enforced at calculation, confirmation and database levels. Current-period backfill uses frozen producer classifications and fills only old below-minimum omissions or documented automatic recharge-exclusion cancellations. Explicit cancel/keep/paid decisions and accumulation preferences are preserved. Backfill reserves funds without ledger debits and is audited, notified and idempotent.
 
 Zero legacy claims v4: only amount_due > 0 blocks a new reservation. Current-period frozen producer/mixed omissions previously blocked by zero claims are safely recovered once, respecting recharge exclusion, cutoff, other holds, preferences, paid/cancel/keep choices and mixed minimum. Legacy records and ledger balances are not rewritten.
+
+
+## Producer-only automatic list and mixed manual withdrawals (2026-12-16)
+
+The automatic list and transfer confirmation accept producer-only captains, classified from production and consumption during the completed Thursday 20:00 to Thursday 20:00 Amman week. Current-week activity does not change that classification. Existing producer weekly earned-funds, retention and schedule rules remain. Mixed captains use the restored captain withdrawal form: up to 70% of net earned wallet funds, retaining 30%, excluding recharge and outstanding holds. Manual requests use the same closed-week classification and one request per cutoff-to-cutoff period, with the existing administrator open/close control and CliQ requirements.
+
+Old unpaid mixed automatic reservations are marked kept with an audit record and captain notice; no ledger entry is added or removed. Paid, kept and cancelled records remain in history. Mixed automatic transfers are rejected by the service and ledger trigger. Manual requests serialize on the captain lock, freeze classification and recheck protected funds before payment.

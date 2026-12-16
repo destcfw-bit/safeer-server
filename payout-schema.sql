@@ -118,7 +118,7 @@ BEGIN
  SELECT i.*,p.start_at,p.cutoff_at INTO item FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key)
  LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id AND r.reversal_id IS NOT NULL
  WHERE COALESCE(r.repayment_reference,i.id::text)=NEW.reference_id AND i.captain_id=NEW.captain_id;
- IF NOT FOUND OR item.weekly_policy_version<1 OR item.funding_version<2 OR NEW.amount<>-item.amount
+ IF NOT FOUND OR item.classification<>'PRODUCER' OR item.weekly_policy_version<1 OR item.funding_version<2 OR NEW.amount<>-item.amount
   OR NEW.created_at<item.cutoff_at OR NEW.created_at>=item.cutoff_at+INTERVAL '7 days' THEN
   RAISE EXCEPTION 'payout_weekly_period_invalid';
  END IF;
@@ -148,3 +148,4 @@ CREATE TABLE IF NOT EXISTS payout_share_links (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS payout_share_one_active_week
  ON payout_share_links(period_key) WHERE revoked_at IS NULL;
+

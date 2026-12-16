@@ -1,7 +1,9 @@
+import {releaseMixedReservations} from './payout-classification.js';
 import {payoutWindow,calculatePayout} from './automatic-payouts.js';
 import {payoutFundingRows,payoutFundingBlock} from './payout-funding.js';
 const mills=n=>Math.round(Number(n)*1000),money=n=>(n/1000).toFixed(3);
 export async function reconcileWeeklyPayouts(db,now=new Date(),policy={}){
+ await releaseMixedReservations(db);
  const window=payoutWindow(now),c=await db.connect();
  try{
   await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
@@ -40,3 +42,4 @@ export async function reconcileWeeklyPayouts(db,now=new Date(),policy={}){
 export async function weeklyPayoutHealth(db){
  try{const result=(await db.query("SELECT value FROM system_settings WHERE key='payout_weekly_only_v1'")).rows[0]?.value;return {version:1,basis:'closed_week_work_only',rechargeWithdrawable:false,priorBalancesWithdrawable:false,status:result?.status||'pending'}}catch{return {version:1,status:'initializing'}}
 }
+

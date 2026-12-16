@@ -20,14 +20,15 @@ test('a pending withdrawal can be cancelled once without a ledger debit',()=>{
 
 test('request holds its original classification; older requests use request week',()=>{
  assert.match(src,/classification_at_request TEXT/);
- assert.match(src,/classification_at_request\) VALUES/);
+ assert.match(src,/classification_at_request,created_at\) VALUES/);
  assert.match(src,/weeklyClassifications\(c,new Date\(item\.created_at\)\)/);
  assert.match(src,/classification=item\.classification_at_request\|\|historical/);
  assert.match(src,/maximumWithdrawal\(funds\.eligible,classification\)/);
 });
 
 test('request avoids immediate duplicate entries and shows protected-funds detail',()=>{
- assert.match(src,/تم استبدال طلب السحب بالتحويل الأسبوعي التلقائي/);
+ assert.match(src,/طلب السحب متاح للمختلط في الأسبوع المنتهي فقط/);
+ assert.doesNotMatch(src,/statusCode:410/);
  assert.match(src,/created_at >= \$2::timestamptz/);
  assert.match(src,/المطلوب/);
  assert.match(src,/المتاح حاليًا/);
@@ -45,3 +46,4 @@ test('accountant screen includes cancellation tab, confirmation and double-click
  assert.ok(core);
  assert.doesNotThrow(()=>new Script(core[1]));
 });
+

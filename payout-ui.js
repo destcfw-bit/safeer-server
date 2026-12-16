@@ -19,8 +19,7 @@
  html body #appScreen #weeklyPayouts select,html body #appScreen #weeklyPayouts input{background:var(--lx-s2,#0f243f)!important;color:var(--lx-text,#eff2f6)!important;border:1px solid var(--lx-line2,rgba(255,255,255,.13))!important;border-radius:10px;padding:10px;color-scheme:dark}
  #weeklyPayouts [hidden]{display:none!important}
  .payout-record .btn{min-height:40px}.payout-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
- #view-settlements .settlement-current,#autoPayoutPreviewPanel,#settlementStats,#noTransferSettlements,
- [data-view="captain-withdrawals"],#view-captain-withdrawals,#captainWithdrawalToggle,#captainWithdrawalPanel{display:none!important}
+ #view-settlements .settlement-current,#autoPayoutPreviewPanel,#settlementStats,#noTransferSettlements{display:none!important}
  `;document.head.append(style);
  const panel=el('section',null,'panel');panel.id='weeklyPayouts';panel.dir='rtl';
  const status=el('p','جاري تحميل المستحقات...');status.setAttribute('role','status');
@@ -32,9 +31,10 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. المختلط يحتفظ بـ30% والحد الأدنى لتحويله 5 دنانير. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي شغل الأسبوع المنتهي فقط؛ أرصدة الأسابيع السابقة خارج التحويل ومحفوظة في الحساب.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. القائمة للمنتج فقط: إنتاج بدون استهلاك خلال الأسبوع المنتهي. المختلط يطلب سحب 70% من زر سحب الرصيد ويحتفظ بـ30%. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي شغل الأسبوع المنتهي فقط؛ أرصدة الأسابيع السابقة خارج التحويل ومحفوظة في الحساب.'),status,cards);
  // Link holders can confirm only this group's current weekly payouts.
  if(!captainPage){
+  panel.append(button('طلبات سحب المختلط',()=>document.querySelector('[data-view="captain-withdrawals"]')?.click()));
   const tools=el('div',null,'payout-actions'),feedback=el('p');
   feedback.setAttribute('role','status');
   const fallback=el('input');fallback.readOnly=true;fallback.hidden=true;
@@ -159,3 +159,4 @@
  setInterval(()=>{const next=token();if(next!==lastToken){lastToken=next;if(!next){currentRows=[];renderedRecords=[];search.value='';searchSummary.textContent='';searchEmpty.hidden=true;rows.replaceChildren();archiveRows.replaceChildren();cards.replaceChildren();dashboard?.replaceChildren()}else void refresh()}},2000);
  setInterval(()=>{if(!document.hidden)void refresh()},60000);void refresh();
 })();
+

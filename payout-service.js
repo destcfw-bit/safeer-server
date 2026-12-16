@@ -1,3 +1,4 @@
+import {releaseMixedReservations} from './payout-classification.js';
 import {reconcileWeeklyPayouts} from './weekly-payout-policy.js';
 import {restoreDecember10Payouts} from './restore-december-10-payouts.js';
 import {payoutFundingRows,payoutFundingBlock,PAYOUT_FUNDING_VERSION} from './payout-funding.js';
@@ -18,6 +19,7 @@ export async function initAutomaticPayouts(db){
  await c.query("UPDATE automatic_payout_periods SET visible_at=cutoff_at+$1::int*INTERVAL '1 minute' WHERE period_key>='2026-12-10'::date AND visible_at>cutoff_at+$1::int*INTERVAL '1 minute'",[PAYOUT_LIST_DELAY_MINUTES]);
  await c.query('COMMIT');
  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+ await releaseMixedReservations(db);
  await reconcileRechargeReservations(db);
  await reconcileWeeklyPayouts(db);
  await backfillSmallProducerPayouts(db);
@@ -44,6 +46,7 @@ export async function payoutListHealth(db,now=new Date()){
 }
 
 export async function reconcileRechargeReservations(db,policy={}){
+ await releaseMixedReservations(db);
  const c=await db.connect();
  try{
   await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
@@ -228,6 +231,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   }
   if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
+  if(action==='transferred'&&item.classification!=='PRODUCER')throw fail('سحب المختلط متاح من طلب سحب الرصيد فقط');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){
    if (item.policy_limit_at_reopen != null && shareId!=null) {
@@ -295,7 +299,7 @@ export async function currentReopenedLimits(db, items, cutoffAt) {
 export async function listAutomaticPayouts(db,{captainId=null,now=new Date(),pendingOnly=false}={}){
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
  i.receipt_data IS NOT NULL has_receipt,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
- WHERE (i.status<>'reserved' OR (i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND (NOT $4::boolean OR i.status='reserved') AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
+ WHERE (i.status<>'reserved' OR (i.classification='PRODUCER' AND i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND (NOT $4::boolean OR i.status='reserved') AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
  ORDER BY CASE WHEN i.status='reserved' THEN 0 ELSE 1 END,CASE WHEN i.classification='PRODUCER' THEN 0 ELSE 1 END,i.amount DESC,i.id DESC`,[captainId,now,payoutWindow(now).periodKey,pendingOnly])).rows;
  const reopened=rows.filter(item=>item.status==='reserved' && item.policy_limit_at_reopen!=null);
  if(reopened.length){
@@ -307,6 +311,7 @@ export async function listAutomaticPayouts(db,{captainId=null,now=new Date(),pen
 
 // Recovery walks forward from activation, never back-charging old weeks.
 export async function runPayoutScheduler(db,now=new Date(),policy={}){
+ await releaseMixedReservations(db);
  await reconcileWeeklyPayouts(db,now,policy);
  const activated=(await db.query('SELECT enabled_at FROM automatic_payout_control WHERE id=1')).rows[0]?.enabled_at;
  if(!activated)return;
@@ -316,3 +321,4 @@ export async function runPayoutScheduler(db,now=new Date(),policy={}){
  while(next<=new Date(now)&&processed<52){await reserveAutomaticPayouts(db,next,policy);next=new Date(next.getTime()+7*86400000);processed++}
  return {processed};
 }
+
