@@ -25,6 +25,7 @@ test('captain and admin CliQ saves reach the Friday payout field',{skip:!url},as
 
   const {ensureWithdrawalTables,saveCaptainCliq,adminUpdateCaptainCliq,captainWithdrawalData}=await import('../withdrawal-service.js');
   await ensureWithdrawalTables();
+  const {initAutomaticPayouts}=await import('../payout-service.js');await initAutomaticPayouts(db);
   assert.deepEqual(await payout(legacy),{payout_method:'CLIQ',payout_identifier:'LEGACY01',payout_name:'legacy'},'backfill fills an empty payout field');
   assert.equal((await payout(adminSet)).payout_identifier,'JO00BANK0001','backfill never overwrites admin payout details');
 
@@ -54,3 +55,4 @@ test('captain and admin CliQ saves reach the Friday payout field',{skip:!url},as
   await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();
  }
 });
+
