@@ -30,3 +30,22 @@ export async function releaseMixedReservations(db) {
   await c.query('COMMIT');return {released:rows.length};
  }catch(error){await c.query('ROLLBACK');throw error}finally{c.release()}
 }
+
+// Manual withdrawals can use carried work funds even when the newest closed
+// week has no activity. Never infer a category from recharge or mutable counters.
+export async function withdrawalClassification(db, now=new Date(), captainId) {
+ const current=(await closedWeekClassifications(db,now,captainId)).get(String(captainId));
+ if(current)return current;
+ const {rows}=await db.query(`SELECT
+  BOOL_OR(entry_type='PRODUCTION') produced,BOOL_OR(entry_type='CONSUMPTION') consumed
+  FROM ledger_entries
+  WHERE captain_id=$1 AND created_at<$2::timestamptz AND reversed_at IS NULL
+  AND entry_type IN ('PRODUCTION','CONSUMPTION')
+  AND COALESCE(reference_type,'')<>'green_partial' AND metadata->>'type' IN ('PASSENGER','ORDER')
+  GROUP BY date_trunc('week',(created_at AT TIME ZONE 'Asia/Amman')-INTERVAL '3 days 20 hours')
+  ORDER BY date_trunc('week',(created_at AT TIME ZONE 'Asia/Amman')-INTERVAL '3 days 20 hours') DESC
+  LIMIT 1`,[captainId,payoutWindow(now).cutoffAt]);
+ const latest=rows[0];
+ return latest?.produced?(latest.consumed?'both':'producer'):latest?'consumer':'unclassified';
+}
+

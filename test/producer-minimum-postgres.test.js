@@ -9,6 +9,8 @@ test('mixed minimum and recharge exclusion are preserved',()=>{
 });
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
 test('small-producer current-week backfill respects frozen classifications and prior decisions',{skip:!url},async t=>{
+ // Keep implicit startup reconciliation in the fixture week, regardless of the CI calendar.
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T21:00:00Z')});
  const u=new URL(url);assert.match(u.pathname,/_payout_test$/);assert.ok(['localhost','127.0.0.1','[::1]'].includes(u.hostname));const schema='small_'+randomUUID().replaceAll('-',''),admin=new pg.Client({connectionString:url});await admin.connect();await admin.query('CREATE SCHEMA '+schema);
  u.searchParams.set('options','-csearch_path='+schema+',public');process.env.DATABASE_URL=u.toString();process.env.PGSSL='disable';
  const {db,initDb}=await import('../db.js');const {ensureWithdrawalTables}=await import('../withdrawal-service.js');const cap={},snapshots=[];let phone=0;const now=new Date('2026-12-10T21:00Z');
@@ -79,4 +81,5 @@ test('small-producer current-week backfill respects frozen classifications and p
  });
  }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+
 

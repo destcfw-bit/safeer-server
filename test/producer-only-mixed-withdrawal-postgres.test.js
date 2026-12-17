@@ -91,5 +91,37 @@ test('producer-only list, mixed migration and 70% requests on PostgreSQL',{skip:
    await assert.rejects(reviewAutomaticPayout(db,legacy,{action:'transferred',expectedAmount:'7'},now));
    assert.equal((await db.query("SELECT 1 FROM ledger_entries WHERE captain_id=$1 AND entry_type='WITHDRAWAL'",[id])).rowCount,0);
   });
+
+  await t.test('carried mixed work remains eligible across an empty weekly close without changing ledger',async()=>{
+   const carry=await cap('carry-forward',11.750,3.750);
+   await entry(carry,9.750,'RECHARGE');
+   const beforeClose=new Date('2026-12-17T16:59:59Z'),afterClose=new Date('2026-12-17T17:00:01Z');
+   const ledgerBefore=(await db.query('SELECT * FROM ledger_entries WHERE captain_id=$1 ORDER BY id',[carry])).rows;
+   for(const at of [beforeClose,afterClose]){
+    const data=await captainWithdrawalData(carry,at);
+    assert.equal(data.balance,17.750);
+    assert.equal(data.rechargeBalance,9.750);
+    assert.equal(data.eligibleBalance,8);
+    assert.equal(data.classification,'both');
+    assert.equal(data.maximum,5.6);
+    assert.equal(data.minimum,5);
+   }
+   assert.deepEqual((await db.query('SELECT * FROM ledger_entries WHERE captain_id=$1 ORDER BY id',[carry])).rows,ledgerBefore);
+   await assert.rejects(requestCaptainWithdrawal(carry,4.999,afterClose),/المبلغ/);
+   await assert.rejects(requestCaptainWithdrawal(carry,5.601,afterClose),/المبلغ/);
+   await assert.rejects(requestCaptainWithdrawal(carry,5.6001,afterClose),/المبلغ/);
+   await requestCaptainWithdrawal(carry,5,afterClose);
+   assert.equal((await captainWithdrawalData(carry,afterClose)).maximum,0);
+  });
+  await t.test('empty close retains producer automatic route and blocks consumers and recharge-only funds',async()=>{
+   const at=new Date('2026-12-17T17:00:01Z');
+   const p=await cap('carry-producer',10),c=await cap('carry-consumer',0,1),r=await cap('recharge-only',0);
+   await entry(r,50,'RECHARGE');
+   for(const id of [p,c,r])await assert.rejects(requestCaptainWithdrawal(id,5,at),/للمختلط/);
+   assert.equal((await captainWithdrawalData(p,at)).classification,'producer');
+   assert.equal((await captainWithdrawalData(c,at)).classification,'consumer');
+   assert.equal((await captainWithdrawalData(r,at)).maximum,0);
+  });
  }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+
