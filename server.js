@@ -245,6 +245,7 @@ app.get("/health", async (request, reply) => {
   try{await withTimeout(redis.ping(),2500,"redis_health");redisOk=true}catch(e){errors.push(`redis:${e.message}`)}
   if(startupError)errors.push(`startup:${String(startupError).slice(0,1000)}`);
   return reply.code(200).send({
+    withdrawalPolicy:{version:'20261217.1',carryForwardWork:true,mixedMinimum:5},
     chatModeration:{mode:"silent-delete",policyVersion:SILENT_CHAT_POLICY_VERSION},
     weeklyFloor:await weeklyFloorHealth(db),
     automaticPayoutList:await payoutListHealth(db),
@@ -916,6 +917,11 @@ app.get("/accountant", async (request, reply) => {
   return reply.header("Cache-Control","no-store, no-cache, must-revalidate").type("text/html; charset=utf-8").send(html);
 });
 
+app.get("/captain-withdrawal.js", async (_request, reply) => {
+  const script=await fs.readFile(new URL("./captain-withdrawal.js", import.meta.url),"utf8");
+  return reply.type("application/javascript; charset=utf-8").header("Cache-Control","no-store").send(script);
+});
+
 app.get("/captain", async (request, reply) => {
   const html=await fs.readFile(new URL("./Captain.html", import.meta.url),"utf8");
   return reply.header("Cache-Control","no-store, no-cache, must-revalidate").type("text/html; charset=utf-8").send(html);
@@ -1269,3 +1275,4 @@ async function main() {
   void initializeBackground();
 }
 main().catch(err => { console.error(err); process.exit(1); });
+

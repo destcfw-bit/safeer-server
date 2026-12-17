@@ -12,6 +12,8 @@ test('capital cannot create minimum eligibility and later recharge cannot increa
 });
 const url=process.env.PAYOUT_TEST_DATABASE_URL;
 test('funding-source accounting and pending-reservation correction on isolated PostgreSQL',{skip:!url},async t=>{
+ // Keep implicit startup reconciliation in the fixture week, regardless of the CI calendar.
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-10T21:00:00Z')});
  const u=new URL(url);assert.match(u.pathname,/_payout_test$/);assert.ok(['localhost','127.0.0.1','[::1]'].includes(u.hostname));
  const schema='funding_'+randomUUID().replaceAll('-',''),admin=new pg.Client({connectionString:url});await admin.connect();await admin.query('CREATE SCHEMA '+schema);
  u.searchParams.set('options','-csearch_path='+schema+',public');process.env.DATABASE_URL=u.toString();process.env.PGSSL='disable';
@@ -76,4 +78,5 @@ test('funding-source accounting and pending-reservation correction on isolated P
  });
  }finally{await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}
 });
+
 
