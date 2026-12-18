@@ -57,7 +57,7 @@ export function registerPayoutShare(app,{db,staff,groupName}){
   if(window.periodKey!==share.period_key)throw expired();
   return {group:groupName,period:share.period_key,visibleAt:share.visible_at,rows:rows.map(r=>{
    const limit=r.current_review_limit??r.policy_limit_at_reopen;
-   return {id:String(r.id),name:r.name,amount:Number(r.amount).toFixed(3),identifier:r.payout_identifier||'',
+   return {id:String(r.id),name:r.name,phone:String(r.phone||''),amount:Number(r.amount).toFixed(3),identifier:r.payout_identifier||'',
     needsReview:limit!=null&&Number(limit)<Number(r.amount)};
   })};
  });
