@@ -44,7 +44,7 @@
    const phone=element('p','رقم الهاتف: ','phone'),number=element('bdi',item.phone||'غير مسجل');number.dir='ltr';phone.append(number);
    const waNumber=whatsappNumber(item.phone);
    if(waNumber)phone.append(button('فتح واتساب',()=>window.open('https://wa.me/'+waNumber,'_blank','noopener,noreferrer'),'whatsapp'));
-   phone.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:8px';card.append(phone);
+   card.append(phone);
    const dest=element('p','الكليك: ','identifier');dest.append(element('bdi',item.identifier||'غير مسجل'));card.append(dest);
    if(item.identifier)actions.append(button('نسخ الكليك',async()=>{
     try{await navigator.clipboard.writeText(item.identifier);message('تم نسخ الكليك')}catch{message('يمكنك تحديد الكليك ونسخه من السطر أعلاه')}
