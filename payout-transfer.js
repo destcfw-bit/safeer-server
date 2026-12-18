@@ -34,6 +34,7 @@
   container.replaceChildren(...items.map(item=>{
    const card=document.createElement('article'),top=element('div','','row'),actions=element('div','','actions');
    top.append(element('h2',item.name),element('strong',item.amount+' د.أ'));card.append(top);
+   const phone=element('p','رقم الهاتف: ','phone'),number=element('bdi',item.phone||'غير مسجل');number.dir='ltr';phone.append(number);card.append(phone);
    const dest=element('p','الكليك: ','identifier');dest.append(element('bdi',item.identifier||'غير مسجل'));card.append(dest);
    if(item.identifier)actions.append(button('نسخ الكليك',async()=>{
     try{await navigator.clipboard.writeText(item.identifier);message('تم نسخ الكليك')}catch{message('يمكنك تحديد الكليك ونسخه من السطر أعلاه')}
