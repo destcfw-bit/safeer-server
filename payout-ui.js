@@ -31,7 +31,7 @@
  }
  async function copy(text){try{await navigator.clipboard.writeText(String(text));message('تم النسخ')}catch{message('تعذر النسخ؛ يمكنك تحديد البيانات ونسخها يدويًا')}}
  const cards=el('div',null,'payout-cards'),rows=el('div'),archive=el('details');archive.append(el('summary','أرشيف الحوالات'));const archiveRows=el('div');archive.append(archiveRows);
- panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له دينار ويظهر أي مبلغ زائد للتحويل، دون حدّ 5 دنانير. القائمة للمنتج فقط: إنتاج بدون استهلاك خلال الأسبوع المنتهي. المختلط يطلب سحب 70% من زر سحب الرصيد ويحتفظ بـ30%. رصيد الشحن محمي ولا يدخل في السحب؛ الاستحقاق من صافي شغل الأسبوع المنتهي فقط؛ أرصدة الأسابيع السابقة خارج التحويل ومحفوظة في الحساب.'),status,cards);
+ panel.append(el('h3','المستحقات الأسبوعية'),el('p','الأرضية الأربعاء 12 الظهر بتوقيت الأردن، 1.000 د.أ على المستهلك والمختلط فقط؛ المنتج فقط معفى، وبدون تكرار. الخميس 8 مساءً: تصنيف آخر 7 أيام وحجز المستحقات. قائمة الدفع الخميس الساعة 9:00 مساءً بتوقيت الأردن. المنتج يبقى له 1.500 دينار ويُحوَّل باقي رصيد العمل المتراكم، دون حدّ 5 دنانير. القائمة للمنتج فقط: إنتاج بدون استهلاك خلال الأسبوع المنتهي. المختلط يطلب سحب 70% من زر سحب الرصيد ويحتفظ بـ30%. رصيد الشحن محمي ولا يدخل في السحب؛ حوالة المنتج تشمل صافي رصيد العمل المتراكم من الأسابيع السابقة، بعد خصم الحجوزات الأخرى وإبقاء 1.500 دينار؛ رصيد الشحن خارج التحويل.'),status,cards);
  // Link holders can confirm only this group's current weekly payouts.
  if(!captainPage){
   panel.append(button('طلبات سحب المختلط',()=>document.querySelector('[data-view="captain-withdrawals"]')?.click()));
@@ -159,4 +159,5 @@
  setInterval(()=>{const next=token();if(next!==lastToken){lastToken=next;if(!next){currentRows=[];renderedRecords=[];search.value='';searchSummary.textContent='';searchEmpty.hidden=true;rows.replaceChildren();archiveRows.replaceChildren();cards.replaceChildren();dashboard?.replaceChildren()}else void refresh()}},2000);
  setInterval(()=>{if(!document.hidden)void refresh()},60000);void refresh();
 })();
+
 

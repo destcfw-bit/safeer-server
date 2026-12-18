@@ -110,9 +110,10 @@ ALTER TABLE automatic_payout_items ADD CONSTRAINT automatic_payout_class_amount_
  CHECK(amount>0 AND (classification='PRODUCER' OR amount>=5));
 
 ALTER TABLE automatic_payout_items ADD COLUMN IF NOT EXISTS weekly_policy_version INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE automatic_payout_items ADD COLUMN IF NOT EXISTS producer_policy_version INTEGER NOT NULL DEFAULT 0;
 -- Defence against stale application writers: only this closed week's work can pay.
 CREATE OR REPLACE FUNCTION protect_weekly_payout_source() RETURNS trigger LANGUAGE plpgsql AS $$
-DECLARE item RECORD; work NUMERIC; maximum NUMERIC;
+DECLARE item RECORD; work NUMERIC; maximum NUMERIC; held NUMERIC; unresolved INTEGER;
 BEGIN
  IF NEW.entry_type<>'WITHDRAWAL' OR NEW.reference_type IS DISTINCT FROM 'automatic_payout' THEN RETURN NEW; END IF;
  SELECT i.*,p.start_at,p.cutoff_at INTO item FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key)
@@ -122,6 +123,24 @@ BEGIN
   OR NEW.created_at<item.cutoff_at OR NEW.created_at>=item.cutoff_at+INTERVAL '7 days' THEN
   RAISE EXCEPTION 'payout_weekly_period_invalid';
  END IF;
+ IF item.producer_policy_version>=1 THEN
+  WITH RECURSIVE roots AS (
+   SELECT l.id,l.captain_id,CASE WHEN l.entry_type='REVERSAL' THEN COALESCE(l.metadata->>'originalEntryType',l.entry_type) ELSE l.entry_type END kind,
+    l.reference_type ref,ARRAY[l.id]::bigint[] path
+   FROM ledger_entries l WHERE l.captain_id=NEW.captain_id AND l.reversed_entry_id IS NULL
+   UNION ALL
+   SELECT l.id,l.captain_id,r.kind,r.ref,r.path||l.id
+   FROM ledger_entries l JOIN roots r ON l.reversed_entry_id=r.id AND l.captain_id=r.captain_id WHERE NOT(l.id=ANY(r.path))
+  ) SELECT COALESCE(SUM(l.amount),0)-GREATEST(0,COALESCE(SUM(l.amount) FILTER(WHERE r.kind='RECHARGE' OR r.ref='recharge_code'),0)),
+   COUNT(*) FILTER(WHERE r.id IS NULL)::int INTO work,unresolved
+   FROM ledger_entries l LEFT JOIN roots r ON r.id=l.id WHERE l.captain_id=NEW.captain_id;
+  IF unresolved>0 THEN RAISE EXCEPTION 'payout_recharge_protected'; END IF;
+  SELECT COALESCE(SUM(amount),0) INTO held FROM automatic_payout_items
+   WHERE captain_id=NEW.captain_id AND status='reserved' AND id<>item.id;
+  held:=held+(SELECT COALESCE(SUM(amount),0) FROM captain_withdrawal_requests
+   WHERE captain_id=NEW.captain_id AND status IN ('pending','approved'));
+  maximum:=GREATEST(0,work-held-1.500);
+ ELSE
  WITH RECURSIVE roots AS (
   SELECT l.id,l.captain_id,l.entry_type kind,l.reference_type ref,l.created_at at,l.amount original_amount,l.metadata meta,ARRAY[l.id]::bigint[] path
   FROM ledger_entries l WHERE l.captain_id=NEW.captain_id AND l.reversed_entry_id IS NULL
@@ -133,6 +152,7 @@ BEGIN
  AND r.kind NOT IN ('RECHARGE','WITHDRAWAL','FRIDAY_SETTLEMENT') AND COALESCE(r.ref,'') NOT IN ('recharge_code','automatic_payout','friday_payment')
  AND ((r.kind IN ('PRODUCTION','CONSUMPTION') AND r.meta->>'type' IN ('PASSENGER','ORDER')) OR r.kind='WEEKLY_DEDUCTION' OR r.original_amount<0);
  maximum:=CASE WHEN item.classification='PRODUCER' THEN GREATEST(0,work-1) ELSE FLOOR(GREATEST(0,work)*700)/1000 END;
+ END IF;
  IF -NEW.amount>maximum AND NOT (NEW.created_by_user_id IS NOT NULL AND item.status='transferred' AND item.reviewed_by=NEW.created_by_user_id) THEN RAISE EXCEPTION 'payout_weekly_work_protected'; END IF;
  RETURN NEW;
 END $$;
@@ -148,4 +168,5 @@ CREATE TABLE IF NOT EXISTS payout_share_links (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS payout_share_one_active_week
  ON payout_share_links(period_key) WHERE revoked_at IS NULL;
+
 
