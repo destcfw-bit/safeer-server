@@ -1,5 +1,6 @@
+import {producerPolicyAt} from './producer-balance-policy.js';
 import {releaseMixedReservations} from './payout-classification.js';
-import {reconcileWeeklyPayouts} from './weekly-payout-policy.js';
+import {reconcileWeeklyPayouts,reconcileProducerPayouts} from './weekly-payout-policy.js';
 import {restoreDecember10Payouts} from './restore-december-10-payouts.js';
 import {payoutFundingRows,payoutFundingBlock,PAYOUT_FUNDING_VERSION} from './payout-funding.js';
 import {applyWeeklyFloorPeriod,weeklyFloorWindowForPeriod} from './weekly-floors.js';
@@ -23,6 +24,7 @@ export async function initAutomaticPayouts(db){
  await reconcileRechargeReservations(db);
  await reconcileWeeklyPayouts(db);
  await backfillSmallProducerPayouts(db);
+ await reconcileProducerPayouts(db);
  try {
   const restored = await restoreDecember10Payouts(db);
   december10Recovery = restored ? 'applied' : 'already_checked';
@@ -65,7 +67,7 @@ export async function reconcileRechargeReservations(db,policy={}){
    const funds=(await payoutFundingRows(c,[item.captain_id],item.cutoff_at)).get(cap);
    if(!funds||funds.funding_unresolved_count){unresolved++;allocated.set(cap,held+mills(item.amount));continue}
    const r=calculatePayout({...funds,id:cap,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,
-    current_balance:money(mills(funds.current_balance)-held),cutoff_balance:money(mills(funds.cutoff_balance)-held)},policy);
+    current_balance:money(mills(funds.current_balance)-held),cutoff_balance:money(mills(funds.cutoff_balance)-held)},payoutWindow(item.cutoff_at).periodKey===payoutWindow().periodKey?producerPolicyAt(new Date(),policy):policy);
    const corrected=Math.min(mills(item.amount),mills(r.proposedAmount)),status=corrected<=0?'cancelled':'reserved';
    if(corrected<mills(item.amount)){
     const note=`تصحيح استبعاد رصيد الشحن: الحجز السابق ${item.amount} د.أ، المستحق المصحح ${money(corrected)} د.أ.`;
@@ -92,6 +94,7 @@ export async function payoutFundingHealth(db){
 // Recover current frozen entitlements omitted by the old producer minimum or
 // zero-valued legacy claims; positive legacy claims still block duplicates. Existing transfers and explicit cancel/keep decisions remain final.
 export async function backfillSmallProducerPayouts(db,now=new Date(),policy={}){
+ policy=producerPolicyAt(now,policy);
  const window=payoutWindow(now),key='producer_small_payouts_v4_'+window.periodKey,c=await db.connect();
  try{
   await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('automatic-weekly-payouts'))");
@@ -121,10 +124,10 @@ export async function backfillSmallProducerPayouts(db,now=new Date(),policy={}){
    if(mills(r.proposedAmount)<=0)continue;
    let itemId;
    if(old){
-    await c.query("UPDATE automatic_payout_items SET status='reserved',amount=$2,reserve_amount=$3,funding_version=2,weekly_policy_version=1,note=concat_ws(E'\n',NULLIF(note,''),'منتج: إتاحة ما يزيد عن دينار بعد استبعاد الشحن') WHERE id=$1",[old.id,r.proposedAmount,r.policyReserve]);itemId=old.id;restored++;
+    await c.query("UPDATE automatic_payout_items SET status='reserved',amount=$2,reserve_amount=$3,funding_version=2,weekly_policy_version=1,producer_policy_version=$4,note=concat_ws(E'\n',NULLIF(note,''),'منتج: إتاحة صافي رصيد العمل حسب سياسة الحجز بعد استبعاد الشحن') WHERE id=$1",[old.id,r.proposedAmount,r.policyReserve,policy.producerCarryForward?1:0]);itemId=old.id;restored++;
    }else{
-    const inserted=await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version,note)
-     VALUES($1,$2,$6,$3,$4,$5,2,1,'استكمال الحجز: تجاوز سجل قديم بقيمة صفر مع استبعاد الشحن') ON CONFLICT(period_key,captain_id) DO NOTHING RETURNING id`,[window.periodKey,row.id,r.proposedAmount,r.policyReserve,r.payoutIdentifier,r.classification]);
+    const inserted=await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version,producer_policy_version,note)
+     VALUES($1,$2,$6,$3,$4,$5,2,1,${policy.producerCarryForward?1:0},'استكمال الحجز: تجاوز سجل قديم بقيمة صفر مع استبعاد الشحن') ON CONFLICT(period_key,captain_id) DO NOTHING RETURNING id`,[window.periodKey,row.id,r.proposedAmount,r.policyReserve,r.payoutIdentifier,r.classification]);
     if(!inserted.rowCount)continue;itemId=inserted.rows[0].id;added++;
    }
    await c.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('payout.producer_minimum','automatic_payout',$1,$2::jsonb)",[String(itemId),JSON.stringify({periodKey:window.periodKey,captainId:String(row.id),amount:r.proposedAmount,restored:!!old,retained:r.policyReserve,rechargeExcluded:true})]);
@@ -138,8 +141,8 @@ export async function backfillSmallProducerPayouts(db,now=new Date(),policy={}){
 export async function producerMinimumHealth(db,now=new Date()){
  const periodKey=payoutWindow(now).periodKey;
  try{const result=(await db.query('SELECT value FROM system_settings WHERE key=$1',['producer_small_payouts_v4_'+periodKey])).rows[0]?.value;
-  return {periodKey,status:result?.status||'pending',producerReserve:1,producerMinimum:0.001,mixedMinimum:5,...(result?.reason?{reason:result.reason}:{})};
- }catch{return {periodKey,status:'initializing',producerReserve:1,producerMinimum:0.001,mixedMinimum:5}}
+  return {periodKey,status:result?.status||'pending',producerPolicyVersion:new Date(now)>=new Date('2026-12-18T00:00:00+03:00')?1:0,producerReserve:producerPolicyAt(now).producerReserve??1,producerMinimum:0.001,mixedMinimum:5,...(result?.reason?{reason:result.reason}:{})};
+ }catch{return {periodKey,status:'initializing',producerPolicyVersion:new Date(now)>=new Date('2026-12-18T00:00:00+03:00')?1:0,producerReserve:producerPolicyAt(now).producerReserve??1,producerMinimum:0.001,mixedMinimum:5}}
 }
 
 export async function payoutBalances(db,id){
@@ -172,6 +175,7 @@ async function activity(c,window,captainIds){
 // Wednesday floors commit independently before Thursday classification/reservation.
 // Pending/conflicting floors block new reservations, never consume a prior hold.
 export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
+ policy=producerPolicyAt(now,policy);
  const window=payoutWindow(now);
  const floorResult=await applyWeeklyFloorPeriod(db,weeklyFloorWindowForPeriod(window.periodKey),policy,now);
  if(floorResult.status==='partial'||(floorResult.skipped&&floorResult.reason!=='before_activation'))throw fail('weekly_floor_incomplete');
@@ -189,8 +193,8 @@ export async function reserveAutomaticPayouts(db,now=new Date(),policy={}){
    const r=calculatePayout({...row,current_balance:money(mills(row.current_balance)-floor-mills(row.reserved)),cutoff_balance:money(mills(row.cutoff_balance)-floor-mills(row.reserved))},policy);
    snapshots.push({...r,floorCharged:money(floor),previousReserved:row.reserved});
    if(mills(r.proposedAmount)>0){
-    const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version)
-     VALUES($1,$2,$3,$4,$5,$6,2,1) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
+    const item=(await c.query(`INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,payout_identifier,funding_version,weekly_policy_version,producer_policy_version)
+     VALUES($1,$2,$3,$4,$5,$6,2,1,${policy.producerCarryForward?1:0}) RETURNING id`,[window.periodKey,row.id,r.classification,r.proposedAmount,r.policyReserve,r.payoutIdentifier])).rows[0];
     await c.query("INSERT INTO automatic_payout_notifications(captain_id,item_id,kind,body) VALUES($1,$2,'reserved',$3)",
      [row.id,item.id,`تم حجز ${r.proposedAmount} د.أ للتحويل الخميس الساعة 9:00 مساءً بتوقيت الأردن. المتاح للاستهلاك ${money(mills(row.current_balance)-floor-mills(row.reserved)-mills(r.proposedAmount))} د.أ.`]);
    }
@@ -215,7 +219,7 @@ export function validateReceipt(value){
 
 export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note='',expectedAmount}={},now=new Date(),shareId=null){
  if(!['transferred','cancelled','kept'].includes(action))throw fail('invalid_action',400);
- if(action==='transferred'){await reconcileRechargeReservations(db);await reconcileWeeklyPayouts(db,now);}
+ if(action==='transferred'){await reconcileRechargeReservations(db);await reconcileWeeklyPayouts(db,now);await reconcileProducerPayouts(db,now);}
  const image=validateReceipt(receipt),c=await db.connect();
  try{
   await c.query('BEGIN');
@@ -245,7 +249,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
    const f=(await payoutFundingRows(c,[item.captain_id],item.cutoff_at)).get(String(item.captain_id));
    const other=mills((await c.query("SELECT COALESCE(SUM(amount),0)::text held FROM automatic_payout_items WHERE captain_id=$1 AND status='reserved' AND id<>$2",[item.captain_id,item.id])).rows[0].held);
    if(!f||f.funding_unresolved_count)throw fail('مصدر الرصيد يحتاج مراجعة قبل التحويل');
-   const weekly=calculatePayout({...f,id:item.captain_id,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,current_balance:f.weekly_work_balance,cutoff_balance:f.weekly_work_balance,recharge_balance:'0',cutoff_recharge_balance:'0'});
+   const weekly=calculatePayout({...f,id:item.captain_id,status:'active',production_count:1,consumption_count:item.classification==='MIXED'?1:0,...(item.producer_policy_version>=1?{current_balance:money(mills(f.current_balance)-other)}:{current_balance:f.weekly_work_balance,cutoff_balance:f.weekly_work_balance,recharge_balance:'0',cutoff_recharge_balance:'0'})},item.producer_policy_version>=1?producerPolicyAt(now):{});
    if(!f||f.funding_unresolved_count||(shareId!=null&&mills(weekly.proposedAmount)<mills(item.amount))||mills(f.current_balance)-mills(f.recharge_balance)-other<mills(item.amount))throw fail('رصيد الشحن محمي؛ صافي رصيد العمل الحالي لا يكفي لاعتماد هذا التحويل');
   }
   const balances=await payoutBalances(c,item.captain_id);
@@ -297,6 +301,7 @@ export async function currentReopenedLimits(db, items, cutoffAt) {
 }
 
 export async function listAutomaticPayouts(db,{captainId=null,now=new Date(),pendingOnly=false}={}){
+ await reconcileProducerPayouts(db,now);
  const rows=(await db.query(`SELECT i.id,i.period_key::text,i.captain_id,c.name,c.phone,i.classification,i.amount,i.reserve_amount,COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),(SELECT cliq_alias FROM captain_withdrawal_settings w WHERE w.captain_id=c.id),'') payout_identifier,i.status,i.created_at,i.reviewed_at,i.note,
  i.receipt_data IS NOT NULL has_receipt,p.visible_at,p.cutoff_at,r.policy_limit_at_reopen FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id LEFT JOIN payout_transfer_reopenings r ON r.item_id=i.id
  WHERE (i.status<>'reserved' OR (i.classification='PRODUCER' AND i.funding_version>=2 AND i.weekly_policy_version>=1 AND i.period_key=$3::date)) AND (NOT $4::boolean OR i.status='reserved') AND ($1::bigint IS NULL OR i.captain_id=$1) AND ($1::bigint IS NOT NULL OR p.visible_at<=$2)
@@ -321,4 +326,5 @@ export async function runPayoutScheduler(db,now=new Date(),policy={}){
  while(next<=new Date(now)&&processed<52){await reserveAutomaticPayouts(db,next,policy);next=new Date(next.getTime()+7*86400000);processed++}
  return {processed};
 }
+
 
