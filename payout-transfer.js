@@ -29,12 +29,22 @@
   byId('confirmText').textContent='هل حوّلت '+item.amount+' د.أ إلى '+item.name+'؟'+(item.identifier?' الكليك: '+item.identifier:'');
   dialog.showModal();
  }
+ function whatsappNumber(value){
+  let digits=String(value||'').replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.includes(c)?'٠١٢٣٤٥٦٧٨٩'.indexOf(c):'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g,'');
+  if(digits.startsWith('00'))digits=digits.slice(2);
+  if(/^07\d{8}$/.test(digits))digits='962'+digits.slice(1);
+  else if(/^7\d{8}$/.test(digits))digits='962'+digits;
+  return /^[1-9]\d{7,14}$/.test(digits)?digits:'';
+ }
  function render(items){
   pending=new Map(items.map(item=>[item.id,item]));
   container.replaceChildren(...items.map(item=>{
    const card=document.createElement('article'),top=element('div','','row'),actions=element('div','','actions');
    top.append(element('h2',item.name),element('strong',item.amount+' د.أ'));card.append(top);
-   const phone=element('p','رقم الهاتف: ','phone'),number=element('bdi',item.phone||'غير مسجل');number.dir='ltr';phone.append(number);card.append(phone);
+   const phone=element('p','رقم الهاتف: ','phone'),number=element('bdi',item.phone||'غير مسجل');number.dir='ltr';phone.append(number);
+   const waNumber=whatsappNumber(item.phone);
+   if(waNumber)phone.append(button('فتح واتساب',()=>window.open('https://wa.me/'+waNumber,'_blank','noopener,noreferrer'),'whatsapp'));
+   phone.style.cssText='display:flex;align-items:center;flex-wrap:wrap;gap:8px';card.append(phone);
    const dest=element('p','الكليك: ','identifier');dest.append(element('bdi',item.identifier||'غير مسجل'));card.append(dest);
    if(item.identifier)actions.append(button('نسخ الكليك',async()=>{
     try{await navigator.clipboard.writeText(item.identifier);message('تم نسخ الكليك')}catch{message('يمكنك تحديد الكليك ونسخه من السطر أعلاه')}
