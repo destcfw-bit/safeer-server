@@ -235,6 +235,7 @@ export async function reviewAutomaticPayout(db,id,{action,userId,receipt,note=''
   }
   if(item.status===action){await c.query('COMMIT');return {ok:true,already:true,status:item.status}}
   if(item.status!=='reserved')throw fail('payout_already_reviewed');
+  if(action==='kept'&&expectedAmount!==undefined&&mills(expectedAmount)!==mills(item.amount))throw fail('تغيّر مبلغ الحوالة؛ حدّث القائمة قبل إبقاء الرصيد');
   if(action==='transferred'&&item.classification!=='PRODUCER')throw fail('سحب المختلط متاح من طلب سحب الرصيد فقط');
   if(action==='transferred'&&new Date(now)<new Date(item.visible_at))throw fail('payout_list_not_open');
   if(action==='transferred'){

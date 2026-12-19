@@ -3,7 +3,7 @@
  const byId=id=>document.getElementById(id);
  const status=byId('status'),container=byId('rows'),dialog=byId('confirmDialog'),submit=byId('submit'),cancel=byId('cancel');
  const token=location.hash.slice(1);
- let pending=new Map(),snapshot=null,selection=null,sending=false,loading=false,inactive=false,generation=0;
+ let pending=new Map(),snapshot=null,selection=null,selectionAction='transferred',sending=false,loading=false,inactive=false,generation=0;
  const message=text=>{status.textContent=text};
  function element(tag,text,cls){
   const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;
@@ -24,9 +24,14 @@
   if(!response.ok)throw Error(data.message||'تعذّر الاتصال. حدّث الصفحة وحاول مرة ثانية.');
   return data;
  }
- function openConfirmation(item){
-  selection=item;byId('error').textContent='';byId('receipt').value='';
-  byId('confirmText').textContent='هل حوّلت '+item.amount+' د.أ إلى '+item.name+'؟'+(item.identifier?' الكليك: '+item.identifier:'');
+ function openConfirmation(item,action='transferred'){
+  selection=item;selectionAction=action;const keeping=action==='kept';
+  byId('error').textContent='';byId('receipt').value='';byId('receipt').disabled=keeping;byId('receiptRow').hidden=keeping;
+  byId('confirmTitle').textContent=keeping?'إبقاء الرصيد':'تأكيد التحويل';
+  submit.textContent=keeping?'تأكيد إبقاء الرصيد':'تأكيد تم التحويل';
+  byId('confirmText').textContent=keeping?
+   'إبقاء '+item.amount+' د.أ في رصيد '+item.name+' وإلغاء حجز الحوالة؟ سيصبح المبلغ متاحًا للكابتن دون تحويل.':
+   'هل حوّلت '+item.amount+' د.أ إلى '+item.name+'؟'+(item.identifier?' الكليك: '+item.identifier:'');
   dialog.showModal();
  }
  function whatsappNumber(value){
@@ -51,6 +56,7 @@
    }));
    if(item.needsReview)card.append(element('p','تحتاج مراجعة المحاسب قبل الدفع','review'));
    else actions.append(button('تم التحويل',()=>openConfirmation(item),'primary'));
+   actions.append(button('إبقاء الرصيد',()=>openConfirmation(item,'kept'),'keep'));
    card.append(actions);return card;
   }));
   if(!items.length)container.append(element('p','لا توجد حوالات معلّقة في هذه الدفعة.'));
@@ -67,7 +73,7 @@
    if(snapshot!==next){render(data.rows);snapshot=next}
    if(selection&&dialog.open){
     const fresh=pending.get(selection.id);
-    if(!fresh||fresh.needsReview||fresh.amount!==selection.amount||fresh.identifier!==selection.identifier){
+    if(!fresh||(fresh.needsReview&&selectionAction!=='kept')||fresh.amount!==selection.amount||fresh.identifier!==selection.identifier){
      dialog.close();message('تغيّرت حالة الحوالة. تم تحديث القائمة.');return;
     }
    }
@@ -85,13 +91,13 @@
  cancel.onclick=()=>dialog.close();
  submit.onclick=async()=>{
   if(!selection||sending||inactive)return;
-  const item=selection;
+  const item=selection,action=selectionAction;
   sending=true;generation++;submit.disabled=true;cancel.disabled=true;byId('error').textContent='';
   try{
-   const receipt=await readReceipt(byId('receipt').files[0]);
-   const result=await api(item.id+'/confirm',{expectedAmount:item.amount,...(receipt?{receipt}:{})});
+   const receipt=action==='kept'?null:await readReceipt(byId('receipt').files[0]);
+   const result=await api(item.id+(action==='kept'?'/keep':'/confirm'),{expectedAmount:item.amount,...(receipt?{receipt}:{})});
    dialog.close();render([...pending.values()].filter(row=>row.id!==item.id));snapshot=null;
-   status.dataset.state='confirmed';message(result.already?'تم اعتماد هذه الحوالة سابقًا.':'تم تسجيل تحويل '+item.amount+' د.أ إلى '+item.name+'.');
+   status.dataset.state='confirmed';message(action==='kept'?(result.already?'تم إبقاء هذه الحوالة سابقًا.':'تم إبقاء '+item.amount+' د.أ في رصيد '+item.name+' وإلغاء الحجز.'):(result.already?'تم اعتماد هذه الحوالة سابقًا.':'تم تسجيل تحويل '+item.amount+' د.أ إلى '+item.name+'.'));
   }catch(e){if(dialog.open)byId('error').textContent=e.message}
   finally{sending=false;submit.disabled=false;cancel.disabled=false;void refresh()}
  };
