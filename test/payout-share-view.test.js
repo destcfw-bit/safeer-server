@@ -44,3 +44,33 @@ test('a shared view removes a confirmed payout locally and observes another hold
  assert.equal(get('rows').find('تم التحويل'),undefined);
  rows=[];poll();await tick();assert.ok(get('rows').find('لا توجد حوالات معلّقة في هذه الدفعة.'));
 });
+
+test('keeping a payout releases its card once without requesting a transfer or receipt',async()=>{
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)};
+ const item={id:'9',name:'Kept Captain',amount:'18.500',identifier:'test',needsReview:true};
+ let rows=[item],posts=0;
+ runInNewContext(controller,{
+  document:{getElementById:get,createElement:()=>new Element(),addEventListener(){}},
+  window:{addEventListener(){}},location:{hash:'#'+'a'.repeat(48)+'.'+'b'.repeat(43)},
+  setInterval(){},
+  fetch:async(url,options)=>{
+   if(options.method==='POST'){
+    assert.equal(url,'/api/payout-transfer/9/keep');
+    assert.deepEqual(JSON.parse(options.body),{expectedAmount:'18.500'});
+    posts++;rows=[];
+    return {ok:true,json:async()=>({ok:true,status:'kept'})};
+   }
+   return {ok:true,json:async()=>({rows,group:'Test',period:'2026-12-17',visibleAt:'2026-12-17T17:00Z'})};
+  }
+ });
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));await tick();
+ assert.equal(get('rows').find('تم التحويل'),undefined);
+ get('rows').find('إبقاء الرصيد').events.click();
+ assert.equal(get('confirmDialog').open,true);assert.equal(get('receiptRow').hidden,true);
+ assert.equal(get('submit').textContent,'تأكيد إبقاء الرصيد');
+ assert.match(get('confirmText').textContent,/18.500.*Kept Captain/);
+ await Promise.all([get('submit').onclick(),get('submit').onclick()]);await tick();
+ assert.equal(posts,1);assert.equal(get('confirmDialog').open,false);
+ assert.ok(get('rows').find('لا توجد حوالات معلّقة في هذه الدفعة.'));
+ assert.match(get('status').textContent,/تم إبقاء/);
+});
