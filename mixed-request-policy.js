@@ -25,3 +25,5 @@ export async function enforceMixedRequest({text,eventAt,live=true,protectedMembe
  }
  return {handled:true,blocked:true,reason:'mixed_request',deleted:!!state.deleted,protectedFromDeletion:!!protectedMember};
 }
+
+export const MIXED_REQUEST_NOTICE="⚠️ *يرجى فصل الطلبات*\n\nتم حذف رسالتك لأنها تجمع أوردر وراكب بنفس الرسالة، وهذا يسبب خطأ في احتساب الطلبات.\n\n📦 انشر الأوردر برسالة لحاله.\n🚗 وانشر الراكب برسالة ثانية.\n💰 حدّد سعر كل طلب برسالته.\n\nشكرًا لتعاونك 🌹";
