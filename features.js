@@ -2586,6 +2586,19 @@ function componentReviewReason(text){
 }
 
 
+async function notifyMixedRequestDeletion(payload,messageId,{live,deleted}){
+ if(!live||!deleted)return false;
+ // Reserve before sending: a timeout must not produce duplicate group warnings.
+ const claimed=await db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_mixedRequestSeparationNotice','reserved') WHERE id_message=$1 AND NOT(COALESCE(raw_payload,'{}'::jsonb)?'_mixedRequestSeparationNotice') RETURNING id_message",[messageId]);
+ if(!claimed.rowCount)return false;
+ try{
+  const chatId=payload.senderData.chatId;
+  if(payload._abshirProvider==='DROPCODE_CONNECT')await northPolicyApi(payload,'/api/sendText','POST',{chatId,text:MIXED_REQUEST_NOTICE});
+  else await greenSend(chatId,MIXED_REQUEST_NOTICE);
+  return true;
+ }catch(error){console.warn('Mixed request separation notice failed',messageId,error.message);return false}
+}
+
 async function verifiedModerationMember(payload,group,sender){
   try{
     let rows;
@@ -2609,19 +2622,6 @@ async function verifiedModerationMember(payload,group,sender){
     if(!Array.isArray(rows))return false;
     return isVerifiedOrdinaryMember(rows,{sender,identities:[payload?._dropcode?.sender?.jid,payload?._dropcode?.sender?.phoneJid,payload?.senderData?.sender]});
   }catch(e){console.warn("Moderation role verification unavailable",e?.message);return false}
-}
-
-async function notifyMixedRequestDeletion(payload,messageId,{live,deleted}){
- if(!live||!deleted)return false;
- // Reserve before sending: a timeout must not produce duplicate group warnings.
- const claimed=await db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_mixedRequestSeparationNotice','reserved') WHERE id_message=$1 AND NOT(COALESCE(raw_payload,'{}'::jsonb)?'_mixedRequestSeparationNotice') RETURNING id_message",[messageId]);
- if(!claimed.rowCount)return false;
- try{
-  const chatId=payload.senderData.chatId;
-  if(payload._abshirProvider==='DROPCODE_CONNECT')await northPolicyApi(payload,'/api/sendText','POST',{chatId,text:MIXED_REQUEST_NOTICE});
-  else await greenSend(chatId,MIXED_REQUEST_NOTICE);
-  return true;
- }catch(error){console.warn('Mixed request separation notice failed',messageId,error.message);return false}
 }
 
 export async function processGreenEvent(payload,{force=false,userId=null,repairMode=false,safeRecovery=false}={}){
