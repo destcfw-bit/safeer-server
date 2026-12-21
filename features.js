@@ -1,4 +1,4 @@
-import {isMixedRequestText,mixedRequestBlocked,enforceMixedRequest} from './mixed-request-policy.js';
+import {isMixedRequestText,mixedRequestBlocked,enforceMixedRequest,MIXED_REQUEST_NOTICE} from './mixed-request-policy.js';
 import {moderateSilentChat,isVerifiedOrdinaryMember} from "./chat-moderation.js";
 import { notifyInventoryMovement } from "./push-notifications.js";
 import { randomUUID } from "node:crypto";
@@ -2611,6 +2611,19 @@ async function verifiedModerationMember(payload,group,sender){
   }catch(e){console.warn("Moderation role verification unavailable",e?.message);return false}
 }
 
+async function notifyMixedRequestDeletion(payload,messageId,{live,deleted}){
+ if(!live||!deleted)return false;
+ // Reserve before sending: a timeout must not produce duplicate group warnings.
+ const claimed=await db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_mixedRequestSeparationNotice','reserved') WHERE id_message=$1 AND NOT(COALESCE(raw_payload,'{}'::jsonb)?'_mixedRequestSeparationNotice') RETURNING id_message",[messageId]);
+ if(!claimed.rowCount)return false;
+ try{
+  const chatId=payload.senderData.chatId;
+  if(payload._abshirProvider==='DROPCODE_CONNECT')await northPolicyApi(payload,'/api/sendText','POST',{chatId,text:MIXED_REQUEST_NOTICE});
+  else await greenSend(chatId,MIXED_REQUEST_NOTICE);
+  return true;
+ }catch(error){console.warn('Mixed request separation notice failed',messageId,error.message);return false}
+}
+
 export async function processGreenEvent(payload,{force=false,userId=null,repairMode=false,safeRecovery=false}={}){
   payload=payload||{};
   safeRecovery=Boolean(safeRecovery||payload._abshirOutageRecovery);
@@ -2694,6 +2707,7 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
         if(!force&&!safeRecovery&&!repairMode&&!comparisonMode&&!payload._abshirHistoryRecovery){
           if(payload._abshirProvider==='DROPCODE_CONNECT')await deleteNorthPolicyReply({...payload,idMessage:target});
           else await greenDeletePolicyMessage(group,target,{reason:'mixed_request_edit'});
+          await notifyMixedRequestDeletion(payload,target,{live:true,deleted:true});
         }
         await setEventStatus(id,'blocked','تعديل إلى طلب مختلط — لا جرد جديد');
         return {blocked:true,reason:'mixed_request_edit'};
@@ -2741,6 +2755,7 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
       saveState:state=>db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_abshirMixedRequestBlocked',$2::jsonb) WHERE id_message=$1",[id,JSON.stringify(state)]),
       deleteMessage:()=>payload._abshirProvider==='DROPCODE_CONNECT'?deleteNorthPolicyReply(payload):greenDeletePolicyMessage(group,id,{reason:'mixed_request',captainId:captain?.id||null})
     });
+    if(mixed.deleted)await notifyMixedRequestDeletion(payload,id,{deleted:true,live:!force&&!safeRecovery&&!repairMode&&!comparisonMode&&!payload._abshirHistoryRecovery});
     if(mixed.handled){await setEventStatus(id,'blocked','طلب مختلط: راكب وأوردر بنفس الرسالة — انشر كل نوع منفصلًا');return mixed}
   }
 
