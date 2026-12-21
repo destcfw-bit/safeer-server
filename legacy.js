@@ -1,3 +1,4 @@
+import captainFreeze from "./captain-chat-freeze.cjs";
 import { weeklyParticipantsReport } from './weekly-participants.js';
 import { captainWithdrawalData, requestCaptainWithdrawal, accountantWithdrawalData, listWithdrawalClassifications, markWithdrawalAnnouncementSeen, reviewWithdrawal, getWithdrawalControl, setWithdrawalControl, saveCaptainCliq, adminUpdateCaptainCliq } from './withdrawal-service.js';
 
@@ -157,7 +158,7 @@ function legacyCaptain(c){
     id:String(c.id), fullName:c.name, phone:c.phone,
     payoutName:c.payout_name||"", payoutMethod:c.payout_method||"",
     payoutIdentifier:c.payout_identifier||"",
-    balanceMode:c.balance_mode||"PREPAID", protectFromGroupRemoval:Boolean(c.protect_from_group_removal),
+    balanceMode:c.balance_mode||"PREPAID", protectFromGroupRemoval:Boolean(c.protect_from_group_removal), chatFrozen:Boolean(c.chat_frozen),
     balance:Number(c.balance||0), status:legacyStatus(c.status),
     statusReason:String(c.notes||"").replaceAll("تسجيل تلقائي من قروب شمال عبر DropConnect","تسجيل تلقائي من قروب شمال عبر الجرد الآلي").trim(), groupState:"",
     createdAt:iso(c.created_at), updatedAt:iso(c.updated_at), lastLoginAt:""
@@ -647,6 +648,7 @@ export function makeLegacyRpc(app){
     setCaptainExactBalance:"captains",
     setCaptainAdministrativeState:"captains",
     updateCaptainPayoutDetails:"captains",
+    setCaptainChatFreeze:"captains",
     setCaptainGroupProtection:"captains",
     setCaptainBalanceMode:"captains",
     exportCaptainBalances:"captains",
@@ -1668,6 +1670,13 @@ export function makeLegacyRpc(app){
         await db.query(`UPDATE captains SET payout_name=$2,payout_method=$3,payout_identifier=$4,updated_at=NOW() WHERE id=$1`,
           [args[1],p.payoutName||"",p.payoutMethod||"",p.payoutIdentifier||""]);
         return {ok:true,message:"تم حفظ بيانات التحويل"};
+      }
+      case "setCaptainChatFreeze":{
+        const me=await verify(args[0],["admin","accountant"]);
+        const captainId=String(args[1]||"");
+        const result=await captainFreeze.setFreeze(db,captainId,args[2],me.sub);
+        await audit(me.sub,"captain.chat_freeze","captain",captainId,result);
+        return {ok:true,...result,message:result.frozen?"تم تجميد الكابتن؛ تحذف رسائله من القروب":"تم إلغاء تجميد الكابتن"};
       }
       case "setCaptainGroupProtection":{
         const me=await verify(args[0],["admin","accountant"]);
