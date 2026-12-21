@@ -1,3 +1,4 @@
+import captainFreeze from "./captain-chat-freeze.cjs";
 import {isMixedRequestText,mixedRequestBlocked,enforceMixedRequest,MIXED_REQUEST_NOTICE} from './mixed-request-policy.js';
 import {moderateSilentChat,isVerifiedOrdinaryMember} from "./chat-moderation.js";
 import { notifyInventoryMovement } from "./push-notifications.js";
@@ -2657,6 +2658,49 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
     return {ignored:true,reason:'north_own_message'};
   }
 
+  const wahaEvent=String(payload._abshirProvider||'').toUpperCase()==='WAHA'||isWahaLid(sd.sender)||Boolean(payload._abshirSenderLid);
+  let senderIdentity=sd.sender||sd.senderPhone||'';
+  if(wahaEvent){
+    const identity=await resolveWahaPayloadIdentity(id,payload,{groupId:group||g.groupId||'',refreshOnMiss:true,persist:true});
+    if(!identity.phone){
+      const note=`بانتظار تحويل معرّف WAHA ${identity.lid||'@lid'} إلى رقم الهاتف الحقيقي — لم تُحذف الرسالة ولم تُحسب`;
+      await setEventStatus(id,'waiting_identity',note);
+      throw wahaIdentityError(identity.lid,id);
+    }
+    payload=identity.payload;senderIdentity=identity.phone;sd.sender=identity.phone;sd.senderPhone=identity.phone;
+  }
+  const sender=normPhone(senderIdentity||sd.chatId||"");
+  // Only replace the imported placeholder with an observed WhatsApp push name.
+  if(type!=="reactionMessage"&&!payload._abshirHistoryRecovery){
+    const waName=String(sd.senderName||sd.senderContactName||payload.senderName||"").trim();
+    if(waName&&waName.length<=90&&!/^كابتن مستورد\s/i.test(waName)
+        &&!/^[+\d\s-]+$/.test(waName)&&/^7[789]\d{7}$/.test(sender)){
+      await db.query("UPDATE captains SET name=$2,updated_at=NOW() WHERE RIGHT(regexp_replace(phone,'[^0-9]','','g'),9)=$1 AND name LIKE 'كابتن مستورد %'",[sender,waName]).catch(()=>{});
+    }
+  }
+  const captain=await findCaptainByPhone(sender);
+  // Manual group protection also protects this captain's messages from auto-deletion;
+  // blocked replies must still remain ineligible for commissions.
+  const captainMessageProtected=Boolean(captain?.protect_from_group_removal);
+
+  // Explicit captain freeze overrides automatic chat exemptions and applies to every message type.
+  const freezeOwnMessage=payload.fromMe===true||payload?._dropcode?.sender?.fromMe===true||/^outgoing/.test(String(payload.typeWebhook||''));
+  const freezeReversal=type==='deletedMessage'||(type==='reactionMessage'&&['','🚫'].includes(reactionEmoji(md)));
+  if(captain&&(captain.chat_frozen||captain.chat_freeze_started_at)&&group.endsWith('@g.us')&&!freezeOwnMessage&&!freezeReversal){
+    const freezeId=type==='editedMessage'?String(md?.editedMessageData?.stanzaId||md?.editedMessageData?.idMessage||id):id;
+    if(await captainFreeze.freezeForMessage(db,{captain,group,id:freezeId,eventAt:payloadMs||Date.now()})){
+      await captainFreeze.recordBlockedMessage(db,{captainId:captain.id,group,id:freezeId});
+      await setEventStatus(id,'blocked','الكابتن مجمّد — راجع الإدارة');
+      return await captainFreeze.moderateFrozenMessage(db,{
+        group,id:freezeId,deletable:type!=='reactionMessage',
+        live:!force&&!safeRecovery&&!repairMode&&!comparisonMode&&!payload._abshirHistoryRecovery
+      },{
+        deleteMessage:()=>payload._abshirProvider==='DROPCODE_CONNECT'?deleteNorthPolicyReply({...payload,idMessage:freezeId}):greenDeletePolicyMessage(group,freezeId,{reason:'captain_frozen',captainId:captain.id}),
+        sendNotice:text=>payload._abshirProvider==='DROPCODE_CONNECT'?northPolicyApi(payload,'/api/sendText','POST',{chatId:group,text}):greenSend(group,text)
+      });
+    }
+  }
+
   // Self-service recharge instructions: available even to unregistered group members.
   // Only informational; never credit a wallet or accept a receipt automatically.
   if((type==="textMessage"||type==="extendedTextMessage") && /^!شحن\s*$/u.test(msgText(md))){
@@ -2723,30 +2767,6 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
     return {edited:true,changed:false};
   }
 
-  const wahaEvent=String(payload._abshirProvider||'').toUpperCase()==='WAHA'||isWahaLid(sd.sender)||Boolean(payload._abshirSenderLid);
-  let senderIdentity=sd.sender||sd.senderPhone||'';
-  if(wahaEvent){
-    const identity=await resolveWahaPayloadIdentity(id,payload,{groupId:group||g.groupId||'',refreshOnMiss:true,persist:true});
-    if(!identity.phone){
-      const note=`بانتظار تحويل معرّف WAHA ${identity.lid||'@lid'} إلى رقم الهاتف الحقيقي — لم تُحذف الرسالة ولم تُحسب`;
-      await setEventStatus(id,'waiting_identity',note);
-      throw wahaIdentityError(identity.lid,id);
-    }
-    payload=identity.payload;senderIdentity=identity.phone;sd.sender=identity.phone;sd.senderPhone=identity.phone;
-  }
-  const sender=normPhone(senderIdentity||sd.chatId||"");
-  // Only replace the imported placeholder with an observed WhatsApp push name.
-  if(type!=="reactionMessage"&&!payload._abshirHistoryRecovery){
-    const waName=String(sd.senderName||sd.senderContactName||payload.senderName||"").trim();
-    if(waName&&waName.length<=90&&!/^كابتن مستورد\s/i.test(waName)
-        &&!/^[+\d\s-]+$/.test(waName)&&/^7[789]\d{7}$/.test(sender)){
-      await db.query("UPDATE captains SET name=$2,updated_at=NOW() WHERE RIGHT(regexp_replace(phone,'[^0-9]','','g'),9)=$1 AND name LIKE 'كابتن مستورد %'",[sender,waName]).catch(()=>{});
-    }
-  }
-  const captain=await findCaptainByPhone(sender);
-  // Manual group protection also protects this captain's messages from auto-deletion;
-  // blocked replies must still remain ineligible for commissions.
-  const captainMessageProtected=Boolean(captain?.protect_from_group_removal);
 
   // Block mixed requests before any reply or commission processing. Persist before deletion.
   if(!targetId(md)&&type!=='reactionMessage'&&parseFare(msgText(md))){
@@ -2950,6 +2970,17 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
       return {blocked:true,reason:'mixed_request',transactions:[]};
     }
     const producer=await findCaptainByPhone(req.sender_id),consumer=await findCaptainByPhone(doneEv.sender_id);
+    // Never approve new work belonging to a frozen captain or a message blocked during a freeze.
+    if(producer&&consumer&&(
+      producer.chat_frozen||consumer.chat_frozen||
+      ((producer.chat_freeze_started_at||consumer.chat_freeze_started_at)&&(
+        await captainFreeze.freezeForMessage(db,{captain:producer,group,id:original,eventAt:eventMsFromPayload(req.raw_payload||{})||payloadMs||Date.now()})||
+        await captainFreeze.freezeForMessage(db,{captain:consumer,group,id:done,eventAt:eventMsFromPayload(doneEv.raw_payload||{})||payloadMs||Date.now()})
+      ))
+    )){
+      await setEventStatus(id,'blocked','الكابتن مجمّد — لا احتساب مالي');
+      return {blocked:true,reason:'captain_frozen',transactions:[]};
+    }
     if(!producer||!consumer){
       // Surface every unmapped participant in the accountant's "أرقام غير مسجلة" screen.
       // That screen is sourced from blocked WhatsApp events with last_error='رقم غير مسجل'.

@@ -54,6 +54,19 @@ export async function initDb() {
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS payout_identifier TEXT;
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS balance_mode TEXT NOT NULL DEFAULT 'PREPAID';
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS protect_from_group_removal BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE captains ADD COLUMN IF NOT EXISTS chat_frozen BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE captains ADD COLUMN IF NOT EXISTS chat_freeze_started_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS captain_chat_freeze_periods(
+ id BIGSERIAL PRIMARY KEY,captain_id BIGINT NOT NULL REFERENCES captains(id) ON DELETE CASCADE,
+ started_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),ended_at TIMESTAMPTZ,
+ started_by TEXT,ended_by TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS captain_chat_freeze_active ON captain_chat_freeze_periods(captain_id) WHERE ended_at IS NULL;
+CREATE TABLE IF NOT EXISTS captain_chat_freeze_messages(
+ group_id TEXT NOT NULL,message_id TEXT NOT NULL,captain_id BIGINT NOT NULL REFERENCES captains(id) ON DELETE CASCADE,
+ blocked_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp(),deleted BOOLEAN NOT NULL DEFAULT FALSE,
+ notice_reserved BOOLEAN NOT NULL DEFAULT FALSE,PRIMARY KEY(group_id,message_id)
+);
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS group_state TEXT;
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS status_reason TEXT;
     ALTER TABLE captains ADD COLUMN IF NOT EXISTS legacy_last_login_at TIMESTAMPTZ;
