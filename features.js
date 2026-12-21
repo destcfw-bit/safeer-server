@@ -1628,7 +1628,10 @@ function parseFare(text){
   const labeled=all.match(/(?:السعر|سعر|المبلغ|مبلغ|الاجره|الاجرة|التوصيل|توصيل)\s*[:=\-]?\s*(\d+(?:\.\d+)?)/i);
   const compact=first.match(/^\s*(\d+(?:\.\d+)?)\s*(?:د(?:ينار|نانير)?|ليره|ليرة)?\s*$/i);
   const curr=all.match(/(\d+(?:\.\d+)?)\s*(?:دنانير|دينار|د\.?\s*ا?|ليرات|ليرة|ليره)/i);
-  token=labeled?.[1]||compact?.[1]||curr?.[1]||null;
+  // A leading request type followed by a number is fare shorthand, e.g. "أوردر 5".
+  // Restrict it to the heading so route numbers and phone numbers elsewhere are not prices.
+  const typedFare=normText(arDigits(lines[0]).replace(/([0-9])[،,]([0-9])/g,'$1.$2')).match(/^(?:اوردر(?:ات|ين|ان)?|اردر(?:ات|ين|ان)?|راكب(?:ه|ات|ين|ان)?|ركاب)\s*[:=]?\s*(\d+(?:\.\d+)?)(?=$|\s|[،,؛])/u);
+  token=labeled?.[1]||compact?.[1]||curr?.[1]||typedFare?.[1]||null;
   if(!token)return null;
   const fare=n(token);return fare>=0?{fare}:null;
 }
