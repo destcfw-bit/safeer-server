@@ -1,3 +1,4 @@
+import {isMixedRequestText,mixedRequestBlocked,enforceMixedRequest} from './mixed-request-policy.js';
 import {moderateSilentChat,isVerifiedOrdinaryMember} from "./chat-moderation.js";
 import { notifyInventoryMovement } from "./push-notifications.js";
 import { randomUUID } from "node:crypto";
@@ -10,7 +11,7 @@ import { firstWhatsappEventTimestamp, normalizeWhatsappEventTimestamp } from "./
 import { extractWahaDirectPhoneId, isWahaLid, normalizeWahaPhoneJid } from "./waha-identity.js";
 import { runStorageCleanup } from "./storage.js";
 
-const DEFAULT_GUIDE=`📌 *طريقة تنزيل الطلب في القروب*\n\n1️⃣ ضع السعر بوضوح.\n2️⃣ أي طلب مكتوب بدون كلمة أوردر يُحسب راكب؛ وإذا كُتبت أوردر يُحسب أوردر، وراكب + أوردر مدعوم.\n3️⃣ للاستلام: رد بأي كلمة ثم يضع صاحب الطلب 👍 على الرد.\n\n*أبشر فزعة الشمال الكبرى*`;
+const DEFAULT_GUIDE=`📌 *طريقة تنزيل الطلب في القروب*\n\n1️⃣ ضع السعر بوضوح.\n2️⃣ أي طلب مكتوب بدون كلمة أوردر يُحسب راكب؛ وإذا كُتبت أوردر يُحسب أوردر، ولا يُسمح بخلط راكب وأوردر في رسالة واحدة؛ انشر كل نوع برسالة مستقلة.\n3️⃣ للاستلام: رد بأي كلمة ثم يضع صاحب الطلب 👍 على الرد.\n\n*أبشر فزعة الشمال الكبرى*`;
 const COMM={PASSENGER:.75,ORDER:1};
 const FLOOR=1,RESERVE=1.5;
 function n(v){const x=Number(v);return Number.isFinite(x)?x:0}
@@ -2535,6 +2536,7 @@ async function recalculateComparisonEditedRequest(target,newText,editPayload,opt
 }
 async function recalculateEditedRequest(target,newText,editPayload,userId,repairMode,safeRecovery=false,outageRecoveryJobId="",comparisonMode=false){
   const original=await eventById(target);
+  if(original?.raw_payload?._abshirMixedRequestBlocked?.blocked||mixedRequestBlocked(newText,eventMsFromPayload(editPayload)||Date.now()))return {changed:false,deferred:1,reason:'mixed_request'};
   const options=inventoryOptions(original?.raw_payload||editPayload);
   if(comparisonMode)return await recalculateComparisonEditedRequest(target,newText,editPayload,options);
   const components=detectComponents(newText,options);if(!components.length)return {changed:false,reason:'not_accounting_text'};
@@ -2687,6 +2689,15 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
     const target=String(md?.editedMessageData?.stanzaId||md?.editedMessageData?.idMessage||"");
     if(target){
       const newText=msgText(md);
+      if(mixedRequestBlocked(newText,payloadMs||Date.now())){
+        await db.query("UPDATE whatsapp_events SET message_text=$2,raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_abshirMixedRequestBlocked',$3::jsonb) WHERE id_message=$1",[target,newText,JSON.stringify({blocked:true,deleted:false})]);
+        if(!force&&!safeRecovery&&!repairMode&&!comparisonMode&&!payload._abshirHistoryRecovery){
+          if(payload._abshirProvider==='DROPCODE_CONNECT')await deleteNorthPolicyReply({...payload,idMessage:target});
+          else await greenDeletePolicyMessage(group,target,{reason:'mixed_request_edit'});
+        }
+        await setEventStatus(id,'blocked','تعديل إلى طلب مختلط — لا جرد جديد');
+        return {blocked:true,reason:'mixed_request_edit'};
+      }
       await db.query(`UPDATE whatsapp_events SET message_text=$2 WHERE id_message=$1`,[target,newText]);
       const recalc=await recalculateEditedRequest(target,newText,payload,userId,repairMode,safeRecovery,outageRecoveryJobId,comparisonMode);
       await setEventStatus(id,"processed",recalc.corrected?`تم تحديث الرسالة وتصحيح ${recalc.corrected} جرد`:`تم تحديث الرسالة${recalc.deferred?` — ${recalc.deferred} تحتاج مراجعة`:''}`);
@@ -2719,6 +2730,19 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
   // Manual group protection also protects this captain's messages from auto-deletion;
   // blocked replies must still remain ineligible for commissions.
   const captainMessageProtected=Boolean(captain?.protect_from_group_removal);
+
+  // Block mixed requests before any reply or commission processing. Persist before deletion.
+  if(!targetId(md)&&type!=='reactionMessage'&&parseFare(msgText(md))){
+    const mixed=await enforceMixedRequest({
+      text:msgText(md),eventAt:payloadMs||Date.now(),
+      live:!force&&!safeRecovery&&!repairMode&&!comparisonMode&&!payload._abshirHistoryRecovery,
+      protectedMember:captainMessageProtected,
+      loadState:async()=>(await eventById(id))?.raw_payload?._abshirMixedRequestBlocked||{},
+      saveState:state=>db.query("UPDATE whatsapp_events SET raw_payload=COALESCE(raw_payload,'{}'::jsonb)||jsonb_build_object('_abshirMixedRequestBlocked',$2::jsonb) WHERE id_message=$1",[id,JSON.stringify(state)]),
+      deleteMessage:()=>payload._abshirProvider==='DROPCODE_CONNECT'?deleteNorthPolicyReply(payload):greenDeletePolicyMessage(group,id,{reason:'mixed_request',captainId:captain?.id||null})
+    });
+    if(mixed.handled){await setEventStatus(id,'blocked','طلب مختلط: راكب وأوردر بنفس الرسالة — انشر كل نوع منفصلًا');return mixed}
+  }
 
   // Silent side-chat moderation: live messages only; no warning, fine or removal.
   const chatModeration=await moderateSilentChat({
@@ -2903,6 +2927,10 @@ export async function processGreenEvent(payload,{force=false,userId=null,repairM
     }
 
     const requestText=req.message_text||msgText(req.raw_payload?.messageData||{});
+    if(req.raw_payload?._abshirMixedRequestBlocked?.blocked||mixedRequestBlocked(requestText,eventMsFromPayload(req.raw_payload||{})||req.event_timestamp||payloadMs||Date.now())){
+      await setEventStatus(id,'blocked','الطلب يجمع راكب وأوردر — لم تُحتسب أي عمولة');
+      return {blocked:true,reason:'mixed_request',transactions:[]};
+    }
     const producer=await findCaptainByPhone(req.sender_id),consumer=await findCaptainByPhone(doneEv.sender_id);
     if(!producer||!consumer){
       // Surface every unmapped participant in the accountant's "أرقام غير مسجلة" screen.
