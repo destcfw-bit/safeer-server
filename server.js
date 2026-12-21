@@ -245,6 +245,7 @@ app.get("/health", async (request, reply) => {
   try{await withTimeout(redis.ping(),2500,"redis_health");redisOk=true}catch(e){errors.push(`redis:${e.message}`)}
   if(startupError)errors.push(`startup:${String(startupError).slice(0,1000)}`);
   return reply.code(200).send({
+    fareQuantityPolicy:{version:'20261221.3',typedHeadingIsFare:true,northDivisor:5},
     mixedRequestPolicy:{version:'20261221.2',separationNotice:true},
     withdrawalPolicy:{version:'20261217.1',carryForwardWork:true,mixedMinimum:5},
     chatModeration:{mode:"silent-delete",policyVersion:SILENT_CHAT_POLICY_VERSION},
