@@ -1670,7 +1670,8 @@ body{background-color:var(--bg)}
     }
 
     var cv=document.getElementById('lxEmbers');
-    if(!cv||!cv.getContext)return;
+    // Phones: no canvas loop. See #phone-light-login.
+    if(!cv||!cv.getContext||matchMedia('(pointer:coarse)').matches)return;
     var ctx=cv.getContext('2d'),W=0,H=0,dpr=Math.min(2,window.devicePixelRatio||1),parts=[],running=false;
     var colors=['255,61,94','255,120,140','232,200,142','255,255,255'];
     function size(){W=login.clientWidth;H=login.clientHeight;cv.width=W*dpr;cv.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
@@ -3023,6 +3024,22 @@ if(new URLSearchParams(location.search).get('view')==='statement'){window.addEve
 button.addEventListener('click',()=>{panel.style.display='block';refresh()});document.getElementById('captainInboxClose').addEventListener('click',()=>panel.style.display='none');document.addEventListener('keydown',e=>{if(e.key==='Escape')panel.style.display='none'});setInterval(()=>{if(!document.hidden&&localStorage.getItem(tokenKey))refresh()},60000);setTimeout(refresh,3000);
 })();</script>
 <script src="/payout-ui.js?v=20261211-paid-reopening-v3" defer></script>
+<style id="phone-light-login">
+/* The full login scene (2600px 3D road, 80px blurs, blend layers, canvas) ran
+   iPhone Safari out of memory: the page went white and reloaded while a captain
+   was typing. Touch devices get the same colours as still gradients. */
+.boot-screen.done,.boot-screen.done *,.boot-screen.done::before,.boot-screen.done::after,.boot-screen.done *::before,.boot-screen.done *::after{animation:none!important}
+@media (pointer:coarse){
+  body::before{display:none!important}
+  .lx-lroad,#lxEmbers{display:none!important}
+  .lx-aurora i{filter:none!important;mix-blend-mode:normal!important;animation:none!important;opacity:.6}
+  .lx-horizon{filter:none!important;animation:none!important}
+  .road-streak{filter:none!important}
+  .login-card{will-change:auto!important;transform:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:rgba(12,29,52,.94)!important}
+  .login-card::before,.login-card h1,#loginBtn::after{animation:none!important}
+  #loginBtn::after{display:none!important}
+}
+</style>
 </body>
 </html>
 
