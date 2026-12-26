@@ -5,11 +5,12 @@ import {runInNewContext} from 'node:vm';
 
 const controller=readFileSync(new URL('../payout-transfer.js',import.meta.url),'utf8');
 class Element {
- constructor(){this.children=[];this.events={};this.dataset={};this.files=[]}
+ constructor(){this.children=[];this.events={};this.dataset={};this.files=[];this.value=''}
  append(...children){this.children.push(...children)}
  replaceChildren(...children){this.children=children}
  addEventListener(type,handler){this.events[type]=handler}
  showModal(){this.open=true}
+ focus(){}
  close(){this.open=false;this.events.close?.()}
  find(text){return this.textContent===text?this:this.children.map(child=>child.find(text)).find(Boolean)}
 }
@@ -43,6 +44,37 @@ test('a shared view removes a confirmed payout locally and observes another hold
  rows=[{...second,needsReview:true}];poll();await tick();
  assert.equal(get('rows').find('تم التحويل'),undefined);
  rows=[];poll();await tick();assert.ok(get('rows').find('لا توجد حوالات معلّقة في هذه الدفعة.'));
+});
+
+test('a chosen amount is validated and sent as a partial transfer',async()=>{
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)};
+ const item={id:'4',name:'Partial Captain',amount:'200.000',identifier:'test',needsReview:false};
+ let rows=[item],posts=0;
+ runInNewContext(controller,{
+  document:{getElementById:get,createElement:()=>new Element(),addEventListener(){}},
+  window:{addEventListener(){}},location:{hash:'#'+'a'.repeat(48)+'.'+'b'.repeat(43)},
+  setInterval(){},
+  fetch:async(url,options)=>{
+   if(options.method==='POST'){
+    assert.equal(url,'/api/payout-transfer/4/confirm-partial');
+    assert.deepEqual(JSON.parse(options.body),{expectedAmount:'200.000',transferAmount:'100.500'});
+    posts++;rows=[];return {ok:true,json:async()=>({ok:true,status:'transferred'})};
+   }
+   return {ok:true,json:async()=>({rows,group:'Test',period:'2026-12-24',visibleAt:'2026-12-24T17:00Z'})};
+  }
+ });
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));await tick();
+ get('rows').find('تحويل مبلغ معيّن').events.click();
+ assert.equal(get('amountRow').hidden,false);assert.equal(get('submit').disabled,true);
+ for(const bad of ['0','-5','200.001','1.2345','abc','1.2.3','.']){
+  get('amount').value=bad;get('amount').events.input();
+  assert.equal(get('submit').disabled,true,bad);await get('submit').onclick();
+ }
+ assert.equal(posts,0);
+ get('amount').value='١٠٠٫٥';get('amount').events.input();
+ assert.equal(get('submit').disabled,false);assert.match(get('remaining').textContent,/100\.500.*99\.500/);
+ await get('submit').onclick();await tick();
+ assert.equal(posts,1);assert.match(get('status').textContent,/100\.500.*99\.500/);
 });
 
 test('keeping a payout releases its card once without requesting a transfer or receipt',async()=>{

@@ -16,9 +16,9 @@ test('shared keep endpoint releases the hold once, preserves ledger and enforces
  process.env.JWT_SECRET='isolated-shared-keep-regression-only';
  const {db,initDb}=await import('../db.js');const {ensureWithdrawalTables}=await import('../withdrawal-service.js');
  const w=payoutWindow(),app=Fastify();let seq=0;
- async function makeItem(period=w.periodKey,amount='7.000'){
+ async function makeItem(period=w.periodKey,amount='7.000',earned=20){
   const id=(await db.query("INSERT INTO captains(name,phone,status) VALUES('Keep Test',$1,'active') RETURNING id",['078'+String(++seq).padStart(7,'0')])).rows[0].id;
-  await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata) VALUES($1,20,'PRODUCTION','credit',$2,'{\"type\":\"ORDER\"}')",[id,new Date(new Date(w.cutoffAt).getTime()-86400000)]);
+  await db.query("INSERT INTO ledger_entries(captain_id,amount,entry_type,direction,created_at,metadata) VALUES($1,$3,'PRODUCTION','credit',$2,'{\"type\":\"ORDER\"}')",[id,new Date(new Date(w.cutoffAt).getTime()-86400000),earned]);
   const item=(await db.query("INSERT INTO automatic_payout_items(period_key,captain_id,classification,amount,reserve_amount,funding_version,weekly_policy_version,producer_policy_version) VALUES($1,$2,'PRODUCER',$3,1.5,2,1,1) RETURNING id",[period,id,amount])).rows[0].id;
   return {captain:id,item};
  }
@@ -55,6 +55,28 @@ test('shared keep endpoint releases the hold once, preserves ledger and enforces
   const racedItem=(await db.query('SELECT status FROM automatic_payout_items WHERE id=$1',[race.item])).rows[0];
   const debits=(await db.query("SELECT 1 FROM ledger_entries WHERE captain_id=$1 AND reference_type='automatic_payout'",[race.captain])).rowCount;
   assert.equal(debits,racedItem.status==='transferred'?1:0);
+  // 200 due, 100 paid: one 100 debit, nothing held, and the other 100 stays available.
+  const part=await makeItem(w.periodKey,'200.000',300);
+  const pay=(amount,expected='200.000',headers=auth)=>app.inject({method:'POST',url:'/api/payout-transfer/'+part.item+'/confirm-partial',headers,payload:{expectedAmount:expected,transferAmount:amount}});
+  assert.equal((await pay('100.000','200.000',{})).statusCode,403);
+  for(const bad of ['0.000','200.001','-1.000','100',100,undefined])assert.equal((await pay(bad)).statusCode,400,String(bad));
+  assert.equal((await pay('100.000','199.000')).statusCode,409);
+  const partBefore=await payoutBalances(db,part.captain);
+  const paid=await Promise.all([pay('100.000'),pay('100.000')]);
+  assert.ok(paid.every(r=>r.statusCode===200),paid.map(r=>r.body).join());
+  assert.equal(paid.filter(r=>r.json().already).length,1);
+  const partAfter=await payoutBalances(db,part.captain);
+  assert.equal(Number(partBefore.total)-Number(partAfter.total),100);assert.equal(Number(partAfter.reserved),0);
+  assert.equal(Number(partAfter.available)-Number(partBefore.available),100);
+  const list=await app.inject({url:'/api/payout-transfer/list',headers:auth});
+  assert.equal(list.statusCode,200);assert.ok(!list.json().rows.some(r=>r.id===String(part.item)));
+  assert.equal((await pay('50.000')).statusCode,409);
+  assert.equal((await request(part.item,'confirm',auth,'200.000')).statusCode,409);
+  const partDebits=(await db.query("SELECT amount,metadata FROM ledger_entries WHERE captain_id=$1 AND reference_type='automatic_payout'",[part.captain])).rows;
+  assert.equal(partDebits.length,1);assert.equal(Number(partDebits[0].amount),-100);
+  assert.equal(partDebits[0].metadata.reservedAmount,'200.000');assert.equal(partDebits[0].metadata.remainingAmount,'100.000');
+  const partItem=(await db.query('SELECT status,amount,note FROM automatic_payout_items WHERE id=$1',[part.item])).rows[0];
+  assert.equal(partItem.status,'transferred');assert.equal(partItem.amount,'100.000');assert.match(partItem.note,/200\.000/);
   await app.inject({method:'DELETE',url:'/api/automatic-payouts/share',headers:{'x-test-admin':'yes'}});
   assert.equal((await request(first.item)).statusCode,403);
  }finally{await app.close();await db.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end()}

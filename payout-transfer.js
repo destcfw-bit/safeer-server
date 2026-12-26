@@ -24,15 +24,35 @@
   if(!response.ok)throw Error(data.message||'تعذّر الاتصال. حدّث الصفحة وحاول مرة ثانية.');
   return data;
  }
+ const fils=text=>Math.round(Number(text)*1000);
+ const moneyText=value=>(value/1000).toFixed(3);
+ // Accept Arabic digits and either decimal mark; at most three decimals, never above the due amount.
+ function customAmount(){
+  const text=byId('amount').value.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-1776)).replace(/[٫,،]/g,'.');
+  if(!text)return {error:'أدخل المبلغ الذي حوّلته'};
+  if(!/^(\d{1,9}(\.\d{0,3})?|\.\d{1,3})$/.test(text)||fils(text)<=0)return {error:'أدخل مبلغًا صحيحًا أكبر من صفر'};
+  if(fils(text)>fils(selection.amount))return {error:'المبلغ أكبر من المستحق ('+selection.amount+' د.أ)'};
+  return {amount:moneyText(fils(text)),remaining:moneyText(fils(selection.amount)-fils(text))};
+ }
+ function updateAmount(){
+  if(!selection||selectionAction!=='partial')return;
+  const value=customAmount();submit.disabled=sending||!!value.error;
+  byId('error').textContent=value.error&&byId('amount').value.trim()?value.error:'';
+  byId('remaining').textContent=value.error?'':'سيُخصم '+value.amount+' د.أ ويبقى '+value.remaining+' د.أ في رصيده';
+  submit.textContent=value.error?'تأكيد التحويل':'تأكيد تحويل '+value.amount+' د.أ';
+ }
  function openConfirmation(item,action='transferred'){
-  selection=item;selectionAction=action;const keeping=action==='kept';
+  selection=item;selectionAction=action;const keeping=action==='kept',partial=action==='partial';
   byId('error').textContent='';byId('receipt').value='';byId('receipt').disabled=keeping;byId('receiptRow').hidden=keeping;
-  byId('confirmTitle').textContent=keeping?'إبقاء الرصيد':'تأكيد التحويل';
+  byId('amountRow').hidden=!partial;byId('amount').value='';byId('remaining').textContent='';submit.disabled=false;
+  byId('confirmTitle').textContent=keeping?'إبقاء الرصيد':partial?'تحويل مبلغ معيّن':'تأكيد التحويل';
   submit.textContent=keeping?'تأكيد إبقاء الرصيد':'تأكيد تم التحويل';
   byId('confirmText').textContent=keeping?
    'إبقاء '+item.amount+' د.أ في رصيد '+item.name+' وإلغاء حجز الحوالة؟ سيصبح المبلغ متاحًا للكابتن دون تحويل.':
+   partial?'المستحق لـ '+item.name+': '+item.amount+' د.أ.'+(item.identifier?' الكليك: '+item.identifier:''):
    'هل حوّلت '+item.amount+' د.أ إلى '+item.name+'؟'+(item.identifier?' الكليك: '+item.identifier:'');
   dialog.showModal();
+  if(partial){updateAmount();byId('amount').focus()}
  }
  function whatsappNumber(value){
   let digits=String(value||'').replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.includes(c)?'٠١٢٣٤٥٦٧٨٩'.indexOf(c):'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g,'');
@@ -55,7 +75,7 @@
     try{await navigator.clipboard.writeText(item.identifier);message('تم نسخ الكليك')}catch{message('يمكنك تحديد الكليك ونسخه من السطر أعلاه')}
    }));
    if(item.needsReview)card.append(element('p','تحتاج مراجعة المحاسب قبل الدفع','review'));
-   else actions.append(button('تم التحويل',()=>openConfirmation(item),'primary'));
+   else actions.append(button('تم التحويل',()=>openConfirmation(item),'primary'),button('تحويل مبلغ معيّن',()=>openConfirmation(item,'partial'),'partial'));
    actions.append(button('إبقاء الرصيد',()=>openConfirmation(item,'kept'),'keep'));
    card.append(actions);return card;
   }));
@@ -88,18 +108,21 @@
  }
  dialog.addEventListener('close',()=>{selection=null});
  dialog.addEventListener('cancel',e=>{if(sending)e.preventDefault()});
+ byId('amount').addEventListener('input',updateAmount);
+ byId('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!submit.disabled)void submit.onclick()}});
  cancel.onclick=()=>dialog.close();
  submit.onclick=async()=>{
   if(!selection||sending||inactive)return;
-  const item=selection,action=selectionAction;
-  sending=true;generation++;submit.disabled=true;cancel.disabled=true;byId('error').textContent='';
+  const item=selection,action=selectionAction,custom=action==='partial'?customAmount():null;
+  if(custom?.error){byId('error').textContent=custom.error;return}
+  sending=true;generation++;submit.disabled=true;cancel.disabled=true;byId('amount').disabled=true;byId('error').textContent='';
   try{
    const receipt=action==='kept'?null:await readReceipt(byId('receipt').files[0]);
-   const result=await api(item.id+(action==='kept'?'/keep':'/confirm'),{expectedAmount:item.amount,...(receipt?{receipt}:{})});
+   const result=await api(item.id+(action==='kept'?'/keep':custom?'/confirm-partial':'/confirm'),{expectedAmount:item.amount,...(custom?{transferAmount:custom.amount}:{}),...(receipt?{receipt}:{})});
    dialog.close();render([...pending.values()].filter(row=>row.id!==item.id));snapshot=null;
-   status.dataset.state='confirmed';message(action==='kept'?(result.already?'تم إبقاء هذه الحوالة سابقًا.':'تم إبقاء '+item.amount+' د.أ في رصيد '+item.name+' وإلغاء الحجز.'):(result.already?'تم اعتماد هذه الحوالة سابقًا.':'تم تسجيل تحويل '+item.amount+' د.أ إلى '+item.name+'.'));
+   status.dataset.state='confirmed';message(action==='kept'?(result.already?'تم إبقاء هذه الحوالة سابقًا.':'تم إبقاء '+item.amount+' د.أ في رصيد '+item.name+' وإلغاء الحجز.'):(result.already?'تم اعتماد هذه الحوالة سابقًا.':'تم تسجيل تحويل '+(custom?custom.amount:item.amount)+' د.أ إلى '+item.name+(custom&&fils(custom.remaining)>0?'، وبقي '+custom.remaining+' د.أ في رصيده.':'.')));
   }catch(e){if(dialog.open)byId('error').textContent=e.message}
-  finally{sending=false;submit.disabled=false;cancel.disabled=false;void refresh()}
+  finally{sending=false;submit.disabled=false;cancel.disabled=false;byId('amount').disabled=false;void refresh()}
  };
  if(!/^[0-9a-f]{48}\.[A-Za-z0-9_-]{43}$/.test(token)){message('افتح رابط التحويل الكامل الذي أرسله المحاسب.');return}
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});

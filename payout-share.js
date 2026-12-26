@@ -61,15 +61,19 @@ export function registerPayoutShare(app,{db,staff,groupName}){
     needsReview:limit!=null&&Number(limit)<Number(r.amount)};
   })};
  });
- const sharedAction=async(req,action)=>{
+ const sharedAction=async(req,action,partial=false)=>{
   const share=await activeShare(db,req);
   const id=req.params.id,expectedAmount=req.body?.expectedAmount;
   if(!/^[1-9]\d{0,17}$/.test(id)||typeof expectedAmount!=='string'||!/^\d{1,9}\.\d{3}$/.test(expectedAmount))
    throw Object.assign(new Error('حدّث القائمة ثم اختر الحوالة'),{statusCode:400});
+  const transferAmount=req.body?.transferAmount;
+  if(partial&&(typeof transferAmount!=='string'||!/^\d{1,9}\.\d{3}$/.test(transferAmount)))
+   throw Object.assign(new Error('أدخل مبلغًا صحيحًا أكبر من صفر'),{statusCode:400});
   const target=await db.query('SELECT 1 FROM automatic_payout_items WHERE id=$1 AND period_key=$2',[id,share.period_key]);
   if(!target.rowCount)throw Object.assign(new Error('الحوالة غير موجودة في هذه الدفعة'),{statusCode:404});
-  return reviewAutomaticPayout(db,id,{action,expectedAmount,...(action==='transferred'?{receipt:req.body?.receipt}:{note:'إبقاء الرصيد من رابط الحوالات'})},new Date(),share.id);
+  return reviewAutomaticPayout(db,id,{action,expectedAmount,...(partial?{transferAmount}:{}),...(action==='transferred'?{receipt:req.body?.receipt}:{note:'إبقاء الرصيد من رابط الحوالات'})},new Date(),share.id);
  };
  app.post('/api/payout-transfer/:id/confirm',publicOptions,req=>sharedAction(req,'transferred'));
+ app.post('/api/payout-transfer/:id/confirm-partial',publicOptions,req=>sharedAction(req,'transferred',true));
  app.post('/api/payout-transfer/:id/keep',publicOptions,req=>sharedAction(req,'kept'));
 }
