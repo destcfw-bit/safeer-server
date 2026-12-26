@@ -77,6 +77,33 @@ test('a chosen amount is validated and sent as a partial transfer',async()=>{
  assert.equal(posts,1);assert.match(get('status').textContent,/100\.500.*99\.500/);
 });
 
+test('a missing CliQ can be added from the card and then copied',async()=>{
+ const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)};
+ let rows=[{id:'5',name:'No Cliq',amount:'6.000',identifier:'',needsReview:false},{id:'6',name:'Has Cliq',amount:'5.000',identifier:'HASIT',needsReview:false}],posts=0;
+ runInNewContext(controller,{
+  document:{getElementById:get,createElement:()=>new Element(),addEventListener(){}},
+  window:{addEventListener(){}},location:{hash:'#'+'a'.repeat(48)+'.'+'b'.repeat(43)},
+  setInterval(){},
+  fetch:async(url,options)=>{
+   if(options.method==='POST'){
+    assert.equal(url,'/api/payout-transfer/5/identifier');
+    assert.deepEqual(JSON.parse(options.body),{identifier:'SHARKAS1'});
+    posts++;rows=[{...rows[0],identifier:'SHARKAS1'},rows[1]];
+    return {ok:true,json:async()=>({ok:true,identifier:'SHARKAS1'})};
+   }
+   return {ok:true,json:async()=>({rows,group:'Test',period:'2026-12-24',visibleAt:'2026-12-24T17:00Z'})};
+  }
+ });
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));await tick();
+ assert.equal(get('rows').children[1].find('إضافة كليك'),undefined);
+ get('rows').find('إضافة كليك').events.click();
+ await get('cliqSave').onclick();assert.equal(posts,0);
+ get('cliq').value=' SHARKAS1 ';await Promise.all([get('cliqSave').onclick(),get('cliqSave').onclick()]);await tick();
+ assert.equal(posts,1);assert.equal(get('cliqDialog').open,false);
+ assert.equal(get('rows').find('إضافة كليك'),undefined);assert.ok(get('rows').find('SHARKAS1'));
+ assert.match(get('status').textContent,/SHARKAS1/);
+});
+
 test('keeping a payout releases its card once without requesting a transfer or receipt',async()=>{
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id)};
  const item={id:'9',name:'Kept Captain',amount:'18.500',identifier:'test',needsReview:true};

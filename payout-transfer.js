@@ -1,9 +1,9 @@
 (()=>{
  'use strict';
  const byId=id=>document.getElementById(id);
- const status=byId('status'),container=byId('rows'),dialog=byId('confirmDialog'),submit=byId('submit'),cancel=byId('cancel');
+ const status=byId('status'),container=byId('rows'),dialog=byId('confirmDialog'),submit=byId('submit'),cancel=byId('cancel'),cliqDialog=byId('cliqDialog');
  const token=location.hash.slice(1);
- let pending=new Map(),snapshot=null,selection=null,selectionAction='transferred',sending=false,loading=false,inactive=false,generation=0;
+ let cliqItem=null,pending=new Map(),snapshot=null,selection=null,selectionAction='transferred',sending=false,loading=false,inactive=false,generation=0;
  const message=text=>{status.textContent=text};
  function element(tag,text,cls){
   const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node;
@@ -16,7 +16,7 @@
   if(body){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body)}
   const response=await fetch('/api/payout-transfer/'+path,options);
   if(response.status===403){
-   inactive=true;generation++;pending.clear();container.replaceChildren();if(dialog.open)dialog.close();
+   inactive=true;generation++;pending.clear();container.replaceChildren();if(dialog.open)dialog.close();if(cliqDialog.open)cliqDialog.close();
    message('رابط التحويل غير صالح أو انتهت مدته. اطلب رابط الدفعة الحالية من المحاسب.');
    throw Error(status.textContent);
   }
@@ -54,6 +54,23 @@
   dialog.showModal();
   if(partial){updateAmount();byId('amount').focus()}
  }
+ function openCliq(item){
+  cliqItem=item;byId('cliqText').textContent=item.name+' — سيُحفظ الكليك في حساب الكابتن ويظهر في الدفعات القادمة.';
+  byId('cliq').value='';byId('cliqError').textContent='';cliqDialog.showModal();byId('cliq').focus();
+ }
+ async function saveCliq(){
+  if(!cliqItem||sending||inactive)return;
+  const item=cliqItem,identifier=byId('cliq').value.trim();
+  if(identifier.length<2){byId('cliqError').textContent='أدخل الكليك أولًا';return}
+  sending=true;generation++;byId('cliqSave').disabled=true;byId('cliqCancel').disabled=true;byId('cliqError').textContent='';
+  try{
+   const result=await api(item.id+'/identifier',{identifier});
+   cliqDialog.close();snapshot=null;
+   render([...pending.values()].map(row=>row.id===item.id?{...row,identifier:result.identifier}:row));
+   status.dataset.state='confirmed';message('تم حفظ كليك '+item.name+': '+result.identifier);
+  }catch(e){if(cliqDialog.open)byId('cliqError').textContent=e.message}
+  finally{sending=false;byId('cliqSave').disabled=false;byId('cliqCancel').disabled=false;void refresh()}
+ }
  function whatsappNumber(value){
   let digits=String(value||'').replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.includes(c)?'٠١٢٣٤٥٦٧٨٩'.indexOf(c):'۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g,'');
   if(digits.startsWith('00'))digits=digits.slice(2);
@@ -74,7 +91,8 @@
    if(item.identifier)actions.append(button('نسخ الكليك',async()=>{
     try{await navigator.clipboard.writeText(item.identifier);message('تم نسخ الكليك')}catch{message('يمكنك تحديد الكليك ونسخه من السطر أعلاه')}
    }));
-   if(item.needsReview)card.append(element('p','تحتاج مراجعة المحاسب قبل الدفع','review'));
+   if(!item.identifier)actions.append(button('إضافة كليك',()=>openCliq(item),'cliq'));
+  if(item.needsReview)card.append(element('p','تحتاج مراجعة المحاسب قبل الدفع','review'));
    else actions.append(button('تم التحويل',()=>openConfirmation(item),'primary'),button('تحويل مبلغ معيّن',()=>openConfirmation(item,'partial'),'partial'));
    actions.append(button('إبقاء الرصيد',()=>openConfirmation(item,'kept'),'keep'));
    card.append(actions);return card;
@@ -110,6 +128,11 @@
  dialog.addEventListener('cancel',e=>{if(sending)e.preventDefault()});
  byId('amount').addEventListener('input',updateAmount);
  byId('amount').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!submit.disabled)void submit.onclick()}});
+ cliqDialog.addEventListener('close',()=>{cliqItem=null});
+ cliqDialog.addEventListener('cancel',e=>{if(sending)e.preventDefault()});
+ byId('cliqCancel').onclick=()=>cliqDialog.close();
+ byId('cliqSave').onclick=saveCliq;
+ byId('cliq').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void saveCliq()}});
  cancel.onclick=()=>dialog.close();
  submit.onclick=async()=>{
   if(!selection||sending||inactive)return;

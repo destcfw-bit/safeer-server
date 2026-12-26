@@ -6,6 +6,12 @@ import {listAutomaticPayouts,reviewAutomaticPayout} from './payout-service.js';
 const expired=()=>Object.assign(new Error('رابط التحويل غير صالح أو انتهت مدته. اطلب رابط الدفعة الحالية من المحاسب.'),{statusCode:403});
 const signature=nonce=>createHmac('sha256',process.env.JWT_SECRET).update('weekly-payout-share/v1/'+nonce).digest('base64url');
 
+function cleanIdentifier(value){
+ const text=typeof value==='string'?value.trim():'';
+ if(text.length<2||text.length>100||/[\p{Cc}\p{Cf}]/u.test(text))throw Object.assign(new Error('أدخل الكليك من حرفين إلى 100 حرف'),{statusCode:400});
+ return text;
+}
+
 function signedNonce(request){
  const match=/^Bearer ([0-9a-f]{48})\.([a-zA-Z0-9_-]{43})$/.exec(request.headers.authorization||'');
  if(!match||!timingSafeEqual(Buffer.from(signature(match[1])),Buffer.from(match[2])))throw expired();
@@ -61,6 +67,32 @@ export function registerPayoutShare(app,{db,staff,groupName}){
     needsReview:limit!=null&&Number(limit)<Number(r.amount)};
   })};
  });
+ // The link may only fill a missing CliQ. Changing a saved one stays with staff, so a
+ // forwarded link can never redirect a captain's money.
+ const addIdentifier=async req=>{
+  const share=await activeShare(db,req);
+  const id=req.params.id,identifier=cleanIdentifier(req.body?.identifier);
+  if(!/^[1-9]\d{0,17}$/.test(id))throw Object.assign(new Error('حدّث القائمة ثم اختر الحوالة'),{statusCode:400});
+  const c=await db.connect();
+  try{
+   await c.query('BEGIN');
+   const found=(await c.query('SELECT captain_id FROM automatic_payout_items WHERE id=$1 AND period_key=$2',[id,share.period_key])).rows[0];
+   if(!found)throw Object.assign(new Error('الحوالة غير موجودة في هذه الدفعة'),{statusCode:404});
+   await c.query('SELECT id FROM captains WHERE id=$1 FOR UPDATE',[found.captain_id]);
+   const row=(await c.query(`SELECT i.status,p.visible_at<=clock_timestamp() AS open,
+     COALESCE(NULLIF(i.payout_identifier,''),NULLIF(c.payout_identifier,''),w.cliq_alias,'') AS current
+    FROM automatic_payout_items i JOIN automatic_payout_periods p USING(period_key) JOIN captains c ON c.id=i.captain_id
+    LEFT JOIN captain_withdrawal_settings w ON w.captain_id=c.id WHERE i.id=$1`,[id])).rows[0];
+   if(row.status!=='reserved'||!row.open)throw Object.assign(new Error('الحوالة لم تعد معلّقة؛ حدّث القائمة'),{statusCode:409});
+   if(row.current===identifier){await c.query('COMMIT');return {ok:true,already:true,identifier}}
+   if(row.current)throw Object.assign(new Error('للكابتن كليك مسجل مسبقًا؛ التعديل من صفحة المحاسب فقط'),{statusCode:409});
+   await c.query(`UPDATE captains SET payout_method='CLIQ',payout_name=COALESCE(NULLIF(payout_name,''),name),payout_identifier=$2,updated_at=NOW() WHERE id=$1`,[found.captain_id,identifier]);
+   await c.query("INSERT INTO audit_logs(action,entity_type,entity_id,details) VALUES('payout.identifier_added','automatic_payout',$1,$2::jsonb)",
+    [id,JSON.stringify({captainId:found.captain_id,identifier,source:'payout_share',shareId:share.id})]);
+   await c.query('COMMIT');return {ok:true,identifier};
+  }catch(e){await c.query('ROLLBACK');throw e}finally{c.release()}
+ };
+ app.post('/api/payout-transfer/:id/identifier',publicOptions,addIdentifier);
  const sharedAction=async(req,action,partial=false)=>{
   const share=await activeShare(db,req);
   const id=req.params.id,expectedAmount=req.body?.expectedAmount;

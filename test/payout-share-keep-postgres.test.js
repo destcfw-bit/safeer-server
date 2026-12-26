@@ -55,6 +55,25 @@ test('shared keep endpoint releases the hold once, preserves ledger and enforces
   const racedItem=(await db.query('SELECT status FROM automatic_payout_items WHERE id=$1',[race.item])).rows[0];
   const debits=(await db.query("SELECT 1 FROM ledger_entries WHERE captain_id=$1 AND reference_type='automatic_payout'",[race.captain])).rowCount;
   assert.equal(debits,racedItem.status==='transferred'?1:0);
+  // A missing CliQ can be filled once through the link, never replaced.
+  const bare=await makeItem();
+  const addCliq=(identifier,item=bare.item,headers=auth)=>app.inject({method:'POST',url:'/api/payout-transfer/'+item+'/identifier',headers,payload:{identifier}});
+  const listed=async()=>(await app.inject({url:'/api/payout-transfer/list',headers:auth})).json().rows.find(r=>r.id===String(bare.item));
+  assert.equal((await addCliq('NEWCLIQ',bare.item,{})).statusCode,403);
+  assert.equal((await addCliq('NEWCLIQ',wrong.item)).statusCode,404);
+  assert.equal((await addCliq('NEWCLIQ',first.item)).statusCode,409);
+  for(const bad of ['',' ','a','x'.repeat(101),'AB\u202eCD',5,undefined])assert.equal((await addCliq(bad)).statusCode,400,String(bad));
+  assert.equal((await listed()).identifier,'');
+  const race2=await Promise.all([addCliq(' NEWCLIQ '),addCliq('OTHER')]);
+  assert.deepEqual(race2.map(r=>r.statusCode).sort(),[200,409]);
+  const saved=race2.find(r=>r.statusCode===200).json().identifier;
+  assert.equal((await listed()).identifier,saved);assert.equal((await addCliq(saved)).json().already,true);
+  assert.equal((await addCliq('THIRD')).statusCode,409);
+  const stored=(await db.query('SELECT payout_identifier,payout_method,payout_name FROM captains WHERE id=$1',[bare.captain])).rows[0];
+  assert.deepEqual(stored,{payout_identifier:saved,payout_method:'CLIQ',payout_name:'Keep Test'});
+  assert.equal((await db.query("SELECT 1 FROM audit_logs WHERE action='payout.identifier_added' AND entity_id=$1",[String(bare.item)])).rowCount,1);
+  assert.equal((await request(bare.item,'confirm')).statusCode,200);
+  assert.equal((await db.query('SELECT payout_identifier FROM automatic_payout_items WHERE id=$1',[bare.item])).rows[0].payout_identifier,saved);
   // 200 due, 100 paid: one 100 debit, nothing held, and the other 100 stays available.
   const part=await makeItem(w.periodKey,'200.000',300);
   const pay=(amount,expected='200.000',headers=auth)=>app.inject({method:'POST',url:'/api/payout-transfer/'+part.item+'/confirm-partial',headers,payload:{expectedAmount:expected,transferAmount:amount}});
